@@ -10194,7 +10194,8 @@ async function saveAdminForm(){
     const idx = oportunidades.findIndex(o=>o.id===editingId);
     oportunidades[idx] = {...oportunidades[idx], ...data};
   } else {
-    const newId = Math.max(0,...oportunidades.map(o=>o.id)) + 1;
+    // id local alto (data/hora): nunca cai nas faixas dos editais do banco (900000+) nem dos pregões (1200000+)
+    const newId = Date.now();
     oportunidades.push({ id:newId, ...data });
     idSalvo = newId;
   }
@@ -14695,6 +14696,11 @@ async function carregarEditaisSupabase(){
   // remove versões antigas dos mesmos editais reais; os editais de demonstração
   // do protótipo só continuam aparecendo se o banco ainda não tiver nenhum edital real.
   oportunidades = oportunidades.filter(o => !o.origemSupabase && !(reais.length && IDS_EDITAIS_DEMO.has(o.id)));
+  // Edital guardado só neste aparelho com id na faixa do banco (900000+) ou dos pregões (1200000+): ao chegar o edital
+  // real de mesmo id, o clique abria o outro. Dá um id novo e exclusivo a esses locais.
+  let _renum = 0;
+  oportunidades.forEach(o => { if(!o.ehPregao && o.id >= 900000 && o.id < 5000000){ o.id = Date.now() + (++_renum); } });
+  if(_renum){ try{ await storeSet('oportunidades', oportunidades.filter(o=>!o.ehPregao)); }catch(e){} }
   // Cópias antigas guardadas só neste navegador (localStorage) de um edital que já existe no banco
   // aparecem como "duplicados": descarta as cópias locais com o mesmo número de edital.
   const chaveEd = t => String(t||'').toLowerCase().replace(/[^a-z0-9]/g,'');
