@@ -2233,6 +2233,10 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
         <summary style="cursor:pointer; font-size:13px; font-weight:600;">📈 Editais mais vistos e favoritados (últimos 30 dias, sem identificar quem)</summary>
         <div id="ranking-editais-box" style="margin-top:8px; font-size:12.5px; color:var(--ink-muted);">Carregando...</div>
       </details>
+      <details id="acessos-site" style="margin-bottom:12px;" ontoggle="if(this.open) carregarAcessosSite()">
+        <summary style="cursor:pointer; font-size:13px; font-weight:600;">🕒 Acessos ao site: visitas, tempo e editais abertos (sem ADM e sem testes, anônimo)</summary>
+        <div id="acessos-site-box" style="margin-top:8px; font-size:12.5px; color:var(--ink-muted);">Carregando...</div>
+      </details>
       <details id="funil-app" style="margin-bottom:12px;" ontoggle="if(this.open) carregarFunilApp()">
         <summary style="cursor:pointer; font-size:13px; font-weight:600;">📲 App instalável (últimos 30 dias, anônimo)</summary>
         <div id="funil-app-box" style="margin-top:8px; font-size:12.5px; color:var(--ink-muted);">Carregando...</div>
@@ -4485,9 +4489,46 @@ function registrarEvento(tipo, o){
     if(!_sb || adminAuthed || ehTeste() || !o || o.ehPregao) return;
     const k = tipo + '|' + o.edital + '|' + o.orgao;
     if(_evtVistos.has(k)) return; _evtVistos.add(k);
-    _sb.from('eventos_edital').insert({ edital: String(o.edital||'').slice(0,200), orgao: String(o.orgao||'').slice(0,200), tipo }).then(()=>{}, ()=>{});
+    const linha = { edital: String(o.edital||'').slice(0,200), orgao: String(o.orgao||'').slice(0,200), tipo };
+    if(_visitaId) linha.visita_id = _visitaId;
+    _sb.from('eventos_edital').insert(linha).then(r=>{
+      if(r && r.error && linha.visita_id){ delete linha.visita_id; _sb.from('eventos_edital').insert(linha).then(()=>{}, ()=>{}); }   // banco sem a coluna nova: grava sem ela
+    }, ()=>{});
   }catch(e){}
 }
+// ===== Visitas ao site (anônimas: sem IP e sem usuário) =====
+// Uma visita por aba. Marca o início e renova o "último sinal" a cada 30 s com a página visível (duração = último sinal - início).
+// ADM e contas/aparelhos de teste não entram. O 1º registro espera 8 s, para o perfil carregar e descartar teste/ADM.
+let _visitaId = null;
+try{
+  _visitaId = sessionStorage.getItem('radar_visita_id');
+  if(!_visitaId){
+    _visitaId = (crypto && crypto.randomUUID) ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c=>{ const r = Math.random()*16|0; return (c==='x' ? r : (r&0x3|0x8)).toString(16); });
+    sessionStorage.setItem('radar_visita_id', _visitaId);
+  }
+}catch(e){}
+function _origemVisita(){
+  try{
+    const q = new URLSearchParams(location.search);
+    const utm = q.get('utm_source') || q.get('origem');
+    if(utm) return utm.toLowerCase().slice(0,60);
+    const ref = document.referrer ? new URL(document.referrer).hostname.replace(/^www\./,'') : '';
+    if(ref && ref !== location.hostname) return ref.slice(0,60);
+    return q.get('e') ? 'link de edital' : 'direto';
+  }catch(e){ return 'direto'; }
+}
+const _origemDaVisita = _origemVisita();
+function pingVisita(){
+  try{
+    if(!_sb || !_visitaId || document.visibilityState === 'hidden') return;
+    if(typeof adminAuthed !== 'undefined' && adminAuthed) return;
+    if(ehTeste()) return;
+    const aparelho = /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent) ? 'celular' : 'computador';
+    _sb.rpc('registrar_visita', { p_id: _visitaId, p_aparelho: aparelho, p_origem: _origemDaVisita }).then(()=>{}, ()=>{});
+  }catch(e){}
+}
+setTimeout(()=>{ pingVisita(); setInterval(pingVisita, 30000); }, 8000);
+document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState === 'visible') pingVisita(); });
 async function toggleFav(id){
   if(!exigirCadastro('favoritar editais')) return;
   if(!ehEssencial() && !favoritos.has(id) && favoritos.size >= MAX_FAVORITOS){   // limite só no plano gratuito; Pro e admin sem limite
@@ -15914,6 +15955,53 @@ async function carregarFunilApp(){
     '<span></span><strong>Celular</strong><strong>Computador</strong><strong>Total</strong>' +
     linhas.map(([k,r])=>{ const v = c[k] || { celular:0, computador:0 }; return '<span>'+r+'</span><span>'+v.celular+'</span><span>'+v.computador+'</span><strong>'+(v.celular+v.computador)+'</strong>'; }).join('') +
     '</div><div style="margin-top:8px; font-size:11.5px; color:var(--ink-dim);">Quem instalou pelo menu do navegador entra em "Instalaram", mesmo sem clicar no nosso botão. No iPhone não há registro de instalação. Administradores não entram na contagem. "Aberturas" conta uma vez por visita.</div>';
+}
+function _fmtDuracao(seg){
+  seg = Math.max(0, Math.round(seg||0));
+  if(seg < 60) return seg + ' s';
+  const m = Math.floor(seg/60), s = seg % 60;
+  if(m < 60) return m + ' min' + (s ? ' ' + s + ' s' : '');
+  return Math.floor(m/60) + ' h ' + (m % 60) + ' min';
+}
+async function carregarAcessosSite(){
+  const box = document.getElementById('acessos-site-box'); if(!box || !_sb) return;
+  box.textContent = 'Carregando...';
+  const desde = new Date(Date.now() - 30*86400000).toISOString();
+  const { data: vis, error } = await _sb.from('visitas_site').select('id,inicio,ultimo_ping,aparelho,origem,logado').gte('inicio', desde).order('inicio', { ascending:false }).limit(20000);
+  if(error){ box.textContent = 'Erro ao carregar (a tabela de visitas foi criada no banco?): ' + error.message; return; }
+  if(!(vis||[]).length){ box.textContent = 'Ainda não há visitas registradas. A contagem começa quando esta versão do site entra no ar. ADM e contas ou aparelhos de teste não contam.'; return; }
+  const { data: evs } = await _sb.from('eventos_edital').select('visita_id,edital,orgao,tipo').gte('criado_em', desde).not('visita_id', 'is', null).limit(50000);
+  const porVisita = new Map();
+  (evs||[]).forEach(e=>{ if(e.tipo !== 'abrir') return; const l = porVisita.get(e.visita_id) || []; l.push(e); porVisita.set(e.visita_id, l); });
+  const dur = v => (new Date(v.ultimo_ping) - new Date(v.inicio)) / 1000;
+  const diaBR = iso => new Date(iso).toLocaleDateString('pt-BR', { timeZone:'America/Sao_Paulo', day:'2-digit', month:'2-digit' });
+  const horaBR = iso => new Date(iso).toLocaleTimeString('pt-BR', { timeZone:'America/Sao_Paulo', hour:'2-digit', minute:'2-digit' });
+  // Por dia (últimos 14 dias com visita)
+  const dias = new Map();
+  vis.forEach(v=>{ const k = diaBR(v.inicio); const d = dias.get(k) || { n:0, seg:0, ed:0, cel:0, pc:0 }; d.n++; d.seg += dur(v); d.ed += (porVisita.get(v.id)||[]).length; if(v.aparelho === 'celular') d.cel++; else d.pc++; dias.set(k, d); });
+  const tabDias = '<div style="display:grid; grid-template-columns:auto auto auto auto auto; gap:4px 14px; align-items:baseline;">' +
+    '<strong>Dia</strong><strong>Visitas</strong><strong>Tempo médio</strong><strong>Editais abertos</strong><strong>Cel / PC</strong>' +
+    [...dias.entries()].slice(0,14).map(([k,d])=>'<span>'+k+'</span><span>'+d.n+'</span><span>'+_fmtDuracao(d.seg/d.n)+'</span><span>'+d.ed+'</span><span>'+d.cel+' / '+d.pc+'</span>').join('') + '</div>';
+  // Origem (30 dias)
+  const org = new Map(); vis.forEach(v=>{ const k = v.origem || 'direto'; org.set(k, (org.get(k)||0) + 1); });
+  const origens = [...org.entries()].sort((a,b)=>b[1]-a[1]).map(([k,n])=>esc(k)+' ('+n+')').join(' · ');
+  // Editais mais abertos nas visitas (30 dias)
+  const edm = new Map(); (evs||[]).forEach(e=>{ if(e.tipo !== 'abrir') return; const k = (e.orgao||'') + ' · ' + (e.edital||''); edm.set(k, (edm.get(k)||0) + 1); });
+  const topEd = [...edm.entries()].sort((a,b)=>b[1]-a[1]).slice(0,5).map(([k,n])=>'<div>'+esc(k)+' <b>('+n+')</b></div>').join('') || '<div>Nenhum edital aberto ainda.</div>';
+  // Últimas visitas
+  const ult = vis.slice(0, 25).map(v=>{
+    const eds = (porVisita.get(v.id)||[]).map(e=>esc((e.orgao||'') + ' · ' + (e.edital||'')));
+    return '<div style="padding:5px 0; border-bottom:1px solid var(--border-soft);"><b>'+diaBR(v.inicio)+' '+horaBR(v.inicio)+'</b> · '+_fmtDuracao(dur(v))+' · '+esc(v.aparelho||'-')+' · '+esc(v.origem||'direto')+(v.logado?' · logado':'')+
+      '<div style="color:var(--ink-dim);">'+(eds.length ? eds.length+' edital(is): '+eds.join('; ') : 'nenhum edital aberto')+'</div></div>';
+  }).join('');
+  const tot = vis.length, totSeg = vis.reduce((s,v)=>s+dur(v),0), comEd = vis.filter(v=>(porVisita.get(v.id)||[]).length).length;
+  box.innerHTML =
+    '<div style="margin-bottom:10px;"><b>30 dias:</b> '+tot+' visitas · tempo médio '+_fmtDuracao(totSeg/tot)+' · '+comEd+' visitas abriram ao menos um edital</div>' +
+    tabDias +
+    '<div style="margin-top:12px;"><b>De onde vieram:</b> '+origens+'</div>' +
+    '<div style="margin-top:12px;"><b>Editais mais abertos nas visitas:</b>'+topEd+'</div>' +
+    '<div style="margin-top:12px;"><b>Últimas visitas</b>'+ult+'</div>' +
+    '<div style="margin-top:8px; font-size:11.5px; color:var(--ink-dim);">Tempo = do início até o último sinal com a página aberta e visível (sinal a cada 30 s); visitas muito rápidas aparecem com 0 s. Para saber de onde veio uma divulgação, use links com ?utm_source=whatsapp (ou instagram, email...). ADM e contas/aparelhos de teste (?teste=1) não contam.</div>';
 }
 async function carregarRankingEditais(){
   const box = document.getElementById('ranking-editais-box'); if(!box || !_sb) return;
