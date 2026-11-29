@@ -5584,6 +5584,7 @@ async function interesseMarcar(id, estado){
   if(_adEstUser !== (userProfile && userProfile.id)) await adEstCarregar();
   const atual = _adEst[String(id)];
   await adMarcar(id, atual === estado ? '' : estado);
+  if(estado === 'x' && atual !== 'x' && _andEst[String(id)]) await andRemover(id);   // sem interesse: sai também do quadro de andamento
   if(estado === 'i' && atual !== 'i' && !favoritos.has(id) && (ehEssencial() || favoritos.size < MAX_FAVORITOS)){
     favoritos.add(id); await storeSet(ukey('favoritos'), [...favoritos]); registrarAtividade(favoritos.size);
     toast('Marcado como "tenho interesse" e salvo nos seus favoritos.');
@@ -7927,7 +7928,7 @@ async function andCarregar(){
 }
 function andEtapaDe(o){ return _andEst[String(o.id)] || null; }   // quadro 100% manual: só entra o que a pessoa colocou
 function andItens(){
-  return oportunidades.filter(o=>visivelAoCliente(o)).map(o=>({ o, e: andEtapaDe(o) })).filter(x=>x.e);
+  return oportunidades.filter(o=>visivelAoCliente(o) && _adEst[String(o.id)] !== 'x').map(o=>({ o, e: andEtapaDe(o) })).filter(x=>x.e);
 }
 function andResumoAtalho(){
   try{
@@ -7946,8 +7947,15 @@ function andAviso(o, e){
     return (CERT_ROTULOS[c.k] || 'Uma certidão') + (c.falta < 0 ? ' venceu em ' : ' vence em ') + c.d.toLocaleDateString('pt-BR') + ', antes do prazo do edital';
   }catch(e){ return ''; }
 }
+async function andRemover(id){
+  const uid = userProfile && userProfile.id; if(!uid) return;
+  delete _andEst[String(id)];
+  try{ await _sb.from('acompanhamento_editais').delete().eq('user_id', uid).eq('edital_key', String(id)); }catch(e){}
+  try{ andRender(); detalheInteresseRender(); }catch(e){}
+}
 async function andMover(id, etapa){
   const uid = userProfile && userProfile.id; if(!uid || !etapa) return;
+  if(etapa === '__rm'){ await andRemover(id); return; }
   _andEst[String(id)] = etapa;
   try{ await _sb.from('acompanhamento_editais').upsert({ user_id: uid, edital_key: String(id), etapa, atualizado_em: new Date().toISOString() }); }catch(e){ toast('Não foi possível salvar agora. Tente de novo.'); }
   _andAtual = etapa;
@@ -7988,7 +7996,7 @@ async function andRender(){
       ${aviso ? `<div style="margin-top:8px; font-size:12px; padding:5px 8px; border-radius:7px; background:rgba(245,169,62,0.12); color:var(--amber);">⚠ ${esc(aviso)}</div>` : ''}
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:10px;" onclick="event.stopPropagation()">
         <span class="caption" style="margin:0;">Prazo: ${esc(o.prazo || '—')}</span>
-        <select style="width:auto; font-size:12px;" onchange="andMover(${o.id}, this.value)"><option value="">Mover para…</option>${AND_ETAPAS.filter(s=>s.k !== e).map(s=>`<option value="${s.k}">${s.n}</option>`).join('')}</select>
+        <select style="width:auto; font-size:12px;" onchange="andMover(${o.id}, this.value)"><option value="">Mover para…</option>${AND_ETAPAS.filter(s=>s.k !== e).map(s=>`<option value="${s.k}">${s.n}</option>`).join('')}<option value="__rm">Remover do quadro</option></select>
       </div></div>`;
   }).join('');
 }
