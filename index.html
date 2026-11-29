@@ -5427,14 +5427,14 @@ function renderMinhaConta(){
 
   el.innerHTML = `
     <div class="conta-atalhos" role="navigation" aria-label="Atalhos da minha conta">
-      <button type="button" class="conta-atalho" onclick="nav('favoritos')">
-        <span class="ca-ico" aria-hidden="true">★</span>
-        <span class="ca-txt"><strong>Meus Favoritos</strong><small>${acompanhados.length ? acompanhados.length + ' edital(is) salvo(s)' : 'Editais que você salvou'}</small></span>
-        <span class="ca-seta" aria-hidden="true">›</span>
-      </button>
       <button type="button" class="conta-atalho" onclick="nav('alertas')">
         <span class="ca-ico" aria-hidden="true">🔔</span>
         <span class="ca-txt"><strong>Meus Alertas</strong><small>Seus critérios de aviso</small></span>
+        <span class="ca-seta" aria-hidden="true">›</span>
+      </button>
+      <button type="button" class="conta-atalho" onclick="nav('favoritos')">
+        <span class="ca-ico" aria-hidden="true">★</span>
+        <span class="ca-txt"><strong>Meus Favoritos</strong><small>${acompanhados.length ? acompanhados.length + ' edital(is) salvo(s)' : 'Editais que você salvou'}</small></span>
         <span class="ca-seta" aria-hidden="true">›</span>
       </button>
       <button type="button" class="conta-atalho" onclick="nav('perfil')">
