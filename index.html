@@ -5578,10 +5578,10 @@ function detalheInteresseRender(){
   const host = document.getElementById('detalhe-content'); if(!host || !userProfile) return;
   const id = currentDetailId; if(id == null) return;
   let box = document.getElementById('detalhe-interesse');
-  if(!box){ box = document.createElement('div'); box.id = 'detalhe-interesse'; host.insertAdjacentElement('afterbegin', box); }
+  if(!box){ box = document.createElement('div'); box.id = 'detalhe-interesse'; const ult = host.lastElementChild; if(ult) host.insertBefore(box, ult); else host.appendChild(box); }   // fim da página, antes do "Voltar ao topo"
   const est = _adEst[String(id)];
-  const b = (v, t, cor) => `<button type="button" class="btn-ghost" style="flex:1 1 160px; ${est === v ? 'border-color:' + cor + '; color:' + cor + '; font-weight:700; background:rgba(128,128,128,.12);' : ''}" onclick="interesseMarcar(${id}, '${v}')">${t}</button>`;
-  box.innerHTML = `<div class="panel" style="margin-bottom:14px;"><div style="font-size:13px; font-weight:600; margin-bottom:8px;">Esse edital faz sentido para você?</div><div style="display:flex; gap:8px; flex-wrap:wrap;">${b('i', '👍 Tenho interesse', 'var(--teal)')}${b('x', '👎 Não tenho interesse', 'var(--coral)')}</div><div class="caption" style="margin-top:8px;">Ao marcar, o edital sai das suas listas de alertas e de aderentes${est ? '. Toque de novo no botão marcado para desfazer' : ''}.</div></div>`;
+  const b = (v, t, cor) => `<button type="button" class="btn-ghost" style="padding:5px 12px; font-size:12px; ${est === v ? 'border-color:' + cor + '; color:' + cor + '; font-weight:700;' : 'color:var(--ink-muted);'}" onclick="interesseMarcar(${id}, '${v}')">${t}</button>`;
+  box.innerHTML = `<div style="margin:22px 0 8px; padding-top:14px; border-top:1px solid var(--border-soft); display:flex; gap:8px; flex-wrap:wrap; align-items:center;"><span class="caption" style="margin:0 4px 0 0;">Faz sentido para você?</span>${b('i', '👍 Tenho interesse', 'var(--teal)')}${b('x', '👎 Não tenho interesse', 'var(--coral)')}</div><div class="caption" style="font-size:11px;">Ao marcar, o edital sai das suas listas de alertas e de aderentes${est ? '. Toque de novo no botão marcado para desfazer' : ''}.</div>`;
 }
 
 function adBarraHTML(id){
