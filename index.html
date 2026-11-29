@@ -2851,7 +2851,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
       </div>
       <div class="two-col">
         <div class="form-row"><label>Abrangência</label><select id="af-abr"><option>Municipal</option><option>Regional</option><option>Estadual</option><option>Nacional</option></select></div>
-        <div class="form-row"><label>Situação</label><select id="af-sit"><option>Próximo da abertura</option><option>Aberto</option><option>Encerrado</option><option>Prazo não informado</option><option>Prazo a confirmar</option><option>Suspenso</option><option>Revogado</option><option>Anulado</option><option>Retificado</option><option>Em análise</option></select></div>
+        <div class="form-row"><label>Situação</label><select id="af-sit"><option>Próximo da abertura</option><option>Aberto</option><option>Próximo do encerramento</option><option>Encerrado</option><option>Prazo não informado</option><option>Prazo a confirmar</option><option>Suspenso</option><option>Revogado</option><option>Anulado</option><option>Retificado</option><option>Em análise</option></select></div>
       </div>
       <div class="form-row"><label>Índice Transformare (1–5)</label><select id="af-indice"><option value="" selected>— Ainda não avaliado —</option><option value="1">1 — Baixa</option><option value="2">2 — Baixa</option><option value="3">3 — Média</option><option value="4">4 — Alta</option><option value="5">5 — Alta</option></select></div>
       <div class="two-col">
@@ -3458,12 +3458,12 @@ const ABRANGENCIAS = ["Nacional","Estadual","Regional","Municipal"];
 // Clínica = o edital exige equipe multidisciplinar, então só uma clínica consegue atender.
 const PUBLICOS = ["Pessoa Física (PF)","Pessoa Jurídica (PJ)","Clínica (equipe multidisciplinar)"];
 function publicoTexto(o){ return (o.aceitaContratacao && o.aceitaContratacao.length) ? o.aceitaContratacao.join(', ') : 'Não informado'; }
-const SITUACOES = ["Próximo da abertura","Aberto","Encerrado","Suspenso","Revogado","Anulado","Retificado","Em análise","Prazo não informado","Prazo a confirmar"];
+const SITUACOES = ["Próximo da abertura","Aberto","Próximo do encerramento","Encerrado","Suspenso","Revogado","Anulado","Retificado","Em análise","Prazo não informado","Prazo a confirmar"];
 // Situação do PNCP (situacaoCompraNome) → situação do portal.
 const SITUACAO_PNCP = {'revogada':'Revogado','revogado':'Revogado','anulada':'Anulado','anulado':'Anulado','suspensa':'Suspenso','suspenso':'Suspenso'};
 // "Divulgada no PNCP" só diz que o edital foi publicado — não significa que está aberto.
 // A situação exibida sai das datas, como na página do PNCP: antes do início do recebimento de propostas = Próximo da abertura;
-// do início até o fim (ou sem data de fim, prazo indeterminado) = Aberto; depois do fim = Encerrado; sem prazo válido = Prazo não informado. Situações manuais
+// do início até o fim (ou sem data de fim, prazo indeterminado) = Aberto, e Próximo do encerramento nos últimos 7 dias; depois do fim = Encerrado; sem prazo válido = Prazo não informado. Situações manuais
 // (Em análise, Retificado, Suspenso) e "Aberto" sem prazo (fluxo contínuo) são mantidas.
 const SITUACOES_MANUAIS = ['Suspenso','Revogado','Anulado','Retificado','Em análise'];
 // Situação que vai para o banco: as manuais (Suspenso, Revogado...) ficam como o analista marcou; todas as outras saem das datas.
@@ -3494,9 +3494,10 @@ function situacaoExibida(o){
     const hoje = new Date(); hoje.setHours(0,0,0,0);
     const dias = Math.round((d - hoje)/86400000);
     if(dias < 0) return 'Encerrado';
+    if(dias <= 7) return 'Próximo do encerramento';
     return 'Aberto';
   }
-  if(s === 'Aberto' || s === 'Encerrado') return s;
+  if(s === 'Aberto' || s === 'Próximo do encerramento' || s === 'Encerrado') return s;
   return 'Prazo não informado';
 }
 const UFS = [
