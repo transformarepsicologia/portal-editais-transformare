@@ -5596,7 +5596,8 @@ function detalheInteresseRender(){
   if(!box){ box = document.createElement('div'); box.id = 'detalhe-interesse'; const ult = host.lastElementChild; if(ult) host.insertBefore(box, ult); else host.appendChild(box); }   // fim da página, antes do "Voltar ao topo"
   const est = _adEst[String(id)];
   const b = (v, t, cor) => `<button type="button" class="btn-ghost" style="flex:1 1 0; padding:7px 10px; font-size:12.5px; ${est === v ? 'border-color:' + cor + '; color:' + cor + '; font-weight:700;' : 'color:var(--ink-muted);'}" onclick="interesseMarcar(${id}, '${v}')">${t}</button>`;
-  box.innerHTML = `<div style="margin:22px 0 8px; padding-top:14px; border-top:1px solid var(--border-soft);"><div class="caption" style="margin:0 0 8px;">Faz sentido para você?</div><div style="display:flex; gap:8px;">${b('i', '👍 Tenho interesse', 'var(--teal)')}${b('x', '👎 Não tenho interesse', 'var(--coral)')}</div></div><div class="caption" style="font-size:11px;">Ao marcar, o edital sai das suas listas de alertas e de aderentes${est ? '. Toque de novo no botão marcado para desfazer' : ''}.</div>`;
+  const acomp = ((userProfile && userProfile.teste) || adminAuthed) ? `<div style="display:flex; align-items:center; gap:8px; margin-bottom:12px;"><span class="caption" style="margin:0;">Acompanhar em andamento:</span><select style="width:auto; font-size:12.5px;" onchange="andAdicionar(${id}, this.value)"><option value="">${_andEst[String(id)] ? 'Etapa: ' + (AND_ETAPAS.find(x=>x.k===_andEst[String(id)])||{n:''}).n : 'Adicionar ao quadro…'}</option>${AND_ETAPAS.filter(x=>x.k!==_andEst[String(id)]).map(x=>`<option value="${x.k}">${x.n}</option>`).join('')}</select></div>` : '';
+  box.innerHTML = `<div style="margin:22px 0 8px; padding-top:14px; border-top:1px solid var(--border-soft);">${acomp}<div class="caption" style="margin:0 0 8px;">Faz sentido para você?</div><div style="display:flex; gap:8px;">${b('i', '👍 Tenho interesse', 'var(--teal)')}${b('x', '👎 Não tenho interesse', 'var(--coral)')}</div></div><div class="caption" style="font-size:11px;">Ao marcar, o edital sai das suas listas de alertas e de aderentes${est ? '. Toque de novo no botão marcado para desfazer' : ''}.</div>`;
 }
 
 function adBarraHTML(id){
@@ -7914,7 +7915,7 @@ async function clearAlertPrefs(){
 
 /* ================= EDITAIS EM ANDAMENTO (kanban, piloto) =================
    Etapas: int (interesse) > doc (reunindo documentos) > pronto (documentação pronta) > insc (inscrito) > aguarda (aguardando resultado) > cred (credenciado) > arq (arquivado).
-   As três primeiras podem ser automáticas (interesse marcado, checklist em andamento ou completo); a etapa escolhida na mão sempre vale mais. */
+   Tudo manual: o edital só entra no quadro quando a pessoa o adiciona (no próprio edital) e muda de etapa pelo seletor. */
 const AND_ETAPAS = [
   { k:'int', n:'Interesse' }, { k:'doc', n:'Reunindo documentos' }, { k:'pronto', n:'Documentação pronta' },
   { k:'insc', n:'Inscrito' }, { k:'aguarda', n:'Aguardando resultado' }, { k:'cred', n:'Credenciado' }, { k:'arq', n:'Arquivado' }];
@@ -7924,15 +7925,7 @@ async function andCarregar(){
   _andUser = uid; _andEst = {};
   try{ const { data } = await _sb.from('acompanhamento_editais').select('edital_key, etapa').eq('user_id', uid); (data || []).forEach(r=>_andEst[r.edital_key] = r.etapa); }catch(e){}
 }
-function andEtapaDe(o){
-  const man = _andEst[String(o.id)]; if(man) return man;
-  const marcouAlgo = Object.values(docChecks[o.id] || {}).some(v=>v === true);   // só conta o que a pessoa marcou no checklist (itens automáticos não entram)
-  const r = marcouAlgo ? checklistResumo(o) : null;
-  if(r && r.total && r.done >= r.total) return 'pronto';
-  if(marcouAlgo) return 'doc';
-  if(_adEst[String(o.id)] === 'i') return 'int';
-  return null;
-}
+function andEtapaDe(o){ return _andEst[String(o.id)] || null; }   // quadro 100% manual: só entra o que a pessoa colocou
 function andItens(){
   return oportunidades.filter(o=>visivelAoCliente(o)).map(o=>({ o, e: andEtapaDe(o) })).filter(x=>x.e);
 }
@@ -7960,6 +7953,13 @@ async function andMover(id, etapa){
   _andAtual = etapa;
   andRender();
 }
+async function andAdicionar(id, etapa){
+  if(!etapa) return;
+  if(_andUser !== (userProfile && userProfile.id)) await andCarregar();
+  await andMover(id, etapa);
+  toast('Edital no quadro, etapa: ' + AND_ETAPAS.find(x=>x.k===etapa).n);
+  detalheInteresseRender();
+}
 async function andRender(){
   const et = document.getElementById('and-etapas'), cards = document.getElementById('and-cards'); if(!et || !cards) return;
   if(!userProfile){ cards.innerHTML = '<div class="center-empty"><h3>Entre para acompanhar seus editais</h3><button class="btn-primary" onclick="nav(\'login\')">Entrar</button></div>'; return; }
@@ -7975,7 +7975,7 @@ async function andRender(){
   }).join('');
   const lista = itens.filter(x=>x.e === _andAtual).sort((a,b)=>cmpPrazo(a.o, b.o));
   if(!lista.length){
-    cards.innerHTML = '<div class="center-empty"><p>Nenhum edital nesta etapa.</p>' + (_andAtual === 'int' ? '<p class="caption">Abra um edital e toque em "Tenho interesse" para ele aparecer aqui.</p>' : '') + '</div>';
+    cards.innerHTML = '<div class="center-empty"><p>Nenhum edital nesta etapa.</p>' + (!itens.length ? '<p class="caption">Abra um edital e use "Acompanhar em andamento", no fim da página, para ele aparecer aqui.</p>' : '') + '</div>';
     return;
   }
   cards.innerHTML = lista.map(({o, e})=>{
