@@ -2851,7 +2851,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
       </div>
       <div class="two-col">
         <div class="form-row"><label>Abrangência</label><select id="af-abr"><option>Municipal</option><option>Regional</option><option>Estadual</option><option>Nacional</option></select></div>
-        <div class="form-row"><label>Situação</label><select id="af-sit"><option>Próximo da abertura</option><option>Aberto</option><option>Próximo do encerramento</option><option>Encerrado</option><option>Suspenso</option><option>Revogado</option><option>Anulado</option><option>Retificado</option><option>Em análise</option></select></div>
+        <div class="form-row"><label>Situação</label><select id="af-sit"><option>Próximo da abertura</option><option>Aberto</option><option>Encerrado</option><option>Prazo não informado</option><option>Prazo a confirmar</option><option>Suspenso</option><option>Revogado</option><option>Anulado</option><option>Retificado</option><option>Em análise</option></select></div>
       </div>
       <div class="form-row"><label>Índice Transformare (1–5)</label><select id="af-indice"><option value="" selected>— Ainda não avaliado —</option><option value="1">1 — Baixa</option><option value="2">2 — Baixa</option><option value="3">3 — Média</option><option value="4">4 — Alta</option><option value="5">5 — Alta</option></select></div>
       <div class="two-col">
@@ -2924,7 +2924,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
       <div class="two-col">
         <div class="form-row"><label>URL do edital</label><input type="text" id="af-url-edital" placeholder="https://...">
           <div class="af-link-acoes"><button type="button" class="btn-ghost" onclick="abrirCampoLink('af-url-edital')">Abrir ↗</button><button type="button" class="btn-ghost" onclick="copiarCampoLink('af-url-edital')">Copiar</button></div></div>
-        <div class="form-row"><label>URL no PNCP</label><input type="text" id="af-url-pncp" placeholder="https://..." oninput="atualizarNumeroPncpForm()">
+        <div class="form-row"><label>URL no PNCP (se o edital não estiver no PNCP, pode ser o link do edital)</label><input type="text" id="af-url-pncp" placeholder="https://..." oninput="atualizarNumeroPncpForm()">
           <div id="af-num-pncp" style="font-size:12px; color:var(--ink-dim); margin-top:4px;"></div>
           <div class="af-link-acoes"><button type="button" class="btn-ghost" onclick="abrirCampoLink('af-url-pncp')">Abrir ↗</button><button type="button" class="btn-ghost" onclick="copiarCampoLink('af-url-pncp')">Copiar</button></div></div>
       </div>
@@ -3458,13 +3458,23 @@ const ABRANGENCIAS = ["Nacional","Estadual","Regional","Municipal"];
 // Clínica = o edital exige equipe multidisciplinar, então só uma clínica consegue atender.
 const PUBLICOS = ["Pessoa Física (PF)","Pessoa Jurídica (PJ)","Clínica (equipe multidisciplinar)"];
 function publicoTexto(o){ return (o.aceitaContratacao && o.aceitaContratacao.length) ? o.aceitaContratacao.join(', ') : 'Não informado'; }
-const SITUACOES = ["Próximo da abertura","Aberto","Próximo do encerramento","Encerrado","Suspenso","Revogado","Anulado","Retificado","Em análise","Prazo não informado","Prazo a confirmar"];
+const SITUACOES = ["Próximo da abertura","Aberto","Encerrado","Suspenso","Revogado","Anulado","Retificado","Em análise","Prazo não informado","Prazo a confirmar"];
 // Situação do PNCP (situacaoCompraNome) → situação do portal.
 const SITUACAO_PNCP = {'revogada':'Revogado','revogado':'Revogado','anulada':'Anulado','anulado':'Anulado','suspensa':'Suspenso','suspenso':'Suspenso'};
 // "Divulgada no PNCP" só diz que o edital foi publicado — não significa que está aberto.
-// A situação exibida sai do prazo: vencido = Encerrado; até 7 dias = Próximo do encerramento;
-// prazo futuro = Aberto; sem prazo válido = Prazo não informado. Situações manuais
+// A situação exibida sai das datas, como na página do PNCP: antes do início do recebimento de propostas = Próximo da abertura;
+// do início até o fim (ou sem data de fim, prazo indeterminado) = Aberto; depois do fim = Encerrado; sem prazo válido = Prazo não informado. Situações manuais
 // (Em análise, Retificado, Suspenso) e "Aberto" sem prazo (fluxo contínuo) são mantidas.
+const SITUACOES_MANUAIS = ['Suspenso','Revogado','Anulado','Retificado','Em análise'];
+// Situação que vai para o banco: as manuais (Suspenso, Revogado...) ficam como o analista marcou; todas as outras saem das datas.
+function situacaoParaSalvar(o){
+  const manual = SITUACAO_PNCP[String(o.situacao||'').trim().toLowerCase()] || o.situacao;
+  if(SITUACOES_MANUAIS.includes(manual)) return manual;
+  const dAb = parseDate(o.abertura), semPrazo = isNaN(parseDate(o.prazo).getTime()) && !o.prazoIndeterminado;
+  const iniciaDepois = !isNaN(dAb.getTime()) && dAb > new Date(new Date().setHours(0,0,0,0));
+  if(semPrazo && !iniciaDepois) return situacaoExibida(o);   // sem datas para decidir: mantém o que já existe ('Prazo não informado' etc.)
+  return situacaoExibida({...o, situacao:'Aberto'});
+}
 function situacaoExibida(o){
   let s = o.situacao || '';
   s = SITUACAO_PNCP[String(s).trim().toLowerCase()] || s;
@@ -3484,10 +3494,9 @@ function situacaoExibida(o){
     const hoje = new Date(); hoje.setHours(0,0,0,0);
     const dias = Math.round((d - hoje)/86400000);
     if(dias < 0) return 'Encerrado';
-    if(dias <= 7) return 'Próximo do encerramento';
     return 'Aberto';
   }
-  if(s === 'Aberto' || s === 'Próximo do encerramento' || s === 'Encerrado') return s;
+  if(s === 'Aberto' || s === 'Encerrado') return s;
   return 'Prazo não informado';
 }
 const UFS = [
@@ -4217,10 +4226,24 @@ function removeFromCompare(id){
 /* ================= WHATSAPP ================= */
 const SITE_URL = 'https://radartransformare.com.br';
 /* O botão "Ver edital oficial" só aparece quando o link do edital NÃO é uma página do PNCP (que já tem o botão "Ver no PNCP"). */
+const PNCP_GENERICO = 'https://pncp.gov.br/app/editais';
+// Link do edital fora do PNCP: o link do edital; na falta dele, o link oficial (quando não é do PNCP).
 function linkEditalDireto(o){
-  const u = (o && o.urlEdital) ? String(o.urlEdital).trim() : '';
-  return (u && !/pncp\.gov\.br/i.test(u)) ? u : '';
+  for(const k of ['urlEdital','urlOficial']){
+    const u = (o && o[k]) ? String(o[k]).trim() : '';
+    if(u && !/pncp\.gov\.br|gov\.br\/pncp/i.test(u)) return u;
+  }
+  return '';
 }
+// Botão do campo "URL no PNCP": se é link do PNCP, "Ver no PNCP"; se o edital não está no PNCP e o campo traz o link do edital, "Ver edital".
+function botaoPncpHTML(o){
+  const pn = (o && o.urlPncp && o.urlPncp !== PNCP_GENERICO) ? String(o.urlPncp).trim() : '';
+  if(!pn) return '';
+  if(/pncp\.gov\.br/i.test(pn)) return `<a class="btn-ghost" href="${pn}" target="_blank" rel="noopener" style="display:inline-block;">Ver no PNCP ↗</a>`;
+  if(pn === linkEditalDireto(o)) return '';   // já aparece em "Ver edital oficial"
+  return `<a class="btn-ghost" href="${pn}" target="_blank" rel="noopener" style="display:inline-block;">Ver edital ↗</a>`;
+}
+function temPncpReal(o){ return !!(o && o.urlPncp && /pncp\.gov\.br\/app\/editais\/\d{14}\//i.test(o.urlPncp)); }
 function shareWhatsApp(id){
   const o = oportunidades.find(x=>x.id===id);
   // Vai SÓ o link do Radar: quem recebe entra no edital por ele (?e=número abre a página do edital;
@@ -6113,12 +6136,10 @@ function openDetalhe(id){
             ${linkEditalDireto(o)
               ? `<a class="official-link" href="${linkEditalDireto(o)}" target="_blank" rel="noopener">Ver edital oficial ↗</a>`
               : ''}
-            ${o.urlPncp
-              ? `<a class="btn-ghost" href="${o.urlPncp}" target="_blank" rel="noopener" style="display:inline-block;">Ver no PNCP ↗</a>`
-              : ''}
+            ${botaoPncpHTML(o)}
             <button class="wa-btn" style="padding:11px 18px; font-size:13px;" onclick="shareWhatsApp(${o.id})">↗ Compartilhar no WhatsApp</button>
           </div>
-          <div style="font-family:var(--font-mono); font-size:11px; color:var(--ink-dim); margin-top:8px;">${o.origemSupabase ? 'Links apontam para a página real do edital no PNCP.' : 'Links demonstrativos — apontam para o portal público do PNCP, não para o edital real.'}</div>
+          <div style="font-family:var(--font-mono); font-size:11px; color:var(--ink-dim); margin-top:8px;">${o.origemSupabase ? (temPncpReal(o) ? 'Links apontam para a página real do edital no PNCP.' : 'Este edital não está no PNCP: os links apontam para a página do próprio órgão.') : 'Links demonstrativos — apontam para o portal público do PNCP, não para o edital real.'}</div>
           <div id="link-instab-aviso" style="margin-top:10px;">${avisoInstabilidadeLinksHTML()}</div>
         </div>
 
@@ -9551,7 +9572,7 @@ function openAdminForm(id){
     document.getElementById('af-tipo').value = o.tipo;
     document.getElementById('af-mod').value = o.modalidade;
     document.getElementById('af-abr').value = o.abrangencia;
-    document.getElementById('af-sit').value = o.situacao;
+    document.getElementById('af-sit').value = situacaoExibida(o);   // mostra a situação pelas datas, não o texto antigo do banco
     document.getElementById('af-indice').value = (o.indice==null) ? '' : String(Math.min(5, Math.max(1, Math.round(Number(o.indice)))));
     document.getElementById('af-prazo-indet').checked = !!o.prazoIndeterminado;
     document.getElementById('af-prazo').value = o.prazoIndeterminado ? '' : o.prazo;
@@ -10114,7 +10135,7 @@ async function saveAdminForm(){
     tipo: document.getElementById('af-tipo').value,
     modalidade: document.getElementById('af-mod').value,
     abrangencia: document.getElementById('af-abr').value,
-    situacao: document.getElementById('af-sit').value,
+    situacao: document.getElementById('af-sit').value,   // ajustada pelas datas logo abaixo
     indice, indiceLabel: indice==null ? null : labels[indice],
     prazoIndeterminado: document.getElementById('af-prazo-indet').checked,
     prazo: document.getElementById('af-prazo-indet').checked ? 'Indeterminado' : (document.getElementById('af-prazo').value.trim() || 'Não informado'),
@@ -10155,6 +10176,7 @@ async function saveAdminForm(){
   }
   data.prazoConfirmado = _longo;
   _prazoLongoOk = false;
+  data.situacao = situacaoParaSalvar(data);   // situação segue as datas de início e fim das propostas (as manuais, como Suspenso, ficam)
 
   // Revisão de um pendente: aprova (RPC) e em seguida grava TODOS os campos no edital criado.
   if(_revisaoAlvo){
