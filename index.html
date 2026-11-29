@@ -7926,9 +7926,10 @@ async function andCarregar(){
 }
 function andEtapaDe(o){
   const man = _andEst[String(o.id)]; if(man) return man;
-  const r = checklistResumo(o);
+  const marcouAlgo = Object.values(docChecks[o.id] || {}).some(v=>v === true);   // só conta o que a pessoa marcou no checklist (itens automáticos não entram)
+  const r = marcouAlgo ? checklistResumo(o) : null;
   if(r && r.total && r.done >= r.total) return 'pronto';
-  if(r && r.done > 0) return 'doc';
+  if(marcouAlgo) return 'doc';
   if(_adEst[String(o.id)] === 'i') return 'int';
   return null;
 }
