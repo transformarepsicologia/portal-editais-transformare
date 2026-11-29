@@ -1675,6 +1675,15 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
   <div class="op-grid" id="fav-list"></div>
 </section>
 
+<!-- ===================== MEUS EDITAIS EM ANDAMENTO (piloto) ===================== -->
+<section class="view" id="view-andamento">
+  <button class="back-link" onclick="nav('minha-conta')">← Voltar à minha conta</button>
+  <div class="page-head"><span class="eyebrow">Piloto</span><h2>Meus editais em andamento</h2><p>Acompanhe cada edital da primeira conversa até o credenciamento.</p></div>
+  <div id="and-resumo" class="caption" style="margin:-6px 0 10px;"></div>
+  <div id="and-etapas" style="display:flex; gap:6px; overflow-x:auto; padding:2px 2px 10px;"></div>
+  <div id="and-cards"></div>
+</section>
+
 <!-- ===================== ALERTAS ===================== -->
 <section class="view" id="view-alertas">
   <button class="back-link" onclick="nav('minha-conta')">← Voltar à minha conta</button>
@@ -3932,10 +3941,10 @@ function nav(view){
   // ela só perde o filtro se clicar em "Limpar filtros" de propósito.
 
   if(view === 'detalhe' && typeof currentView !== 'undefined' && currentView !== 'detalhe'){
-    const ROT = {'minha-conta':'minha conta','favoritos':'favoritos','alertas':'alertas','comparar':'comparação','home':'início','admin':'ADM'};
+    const ROT = {'minha-conta':'minha conta','favoritos':'favoritos','alertas':'alertas','andamento':'andamento','comparar':'comparação','home':'início','admin':'ADM'};
     detalheOrigem = ROT[currentView] ? {view: currentView, y: window.scrollY} : {view:'editais', y:null};
     const bv = document.getElementById('detalhe-voltar');
-    if(bv) bv.textContent = '← Voltar ' + (detalheOrigem.view === 'editais' ? 'aos editais' : detalheOrigem.view === 'minha-conta' ? 'à minha conta' : detalheOrigem.view === 'home' ? 'ao início' : detalheOrigem.view === 'comparar' ? 'à comparação' : detalheOrigem.view === 'admin' ? 'ao ADM' : 'aos ' + ROT[detalheOrigem.view]);
+    if(bv) bv.textContent = '← Voltar ' + (detalheOrigem.view === 'editais' ? 'aos editais' : detalheOrigem.view === 'minha-conta' ? 'à minha conta' : detalheOrigem.view === 'home' ? 'ao início' : detalheOrigem.view === 'andamento' ? 'aos editais em andamento' : detalheOrigem.view === 'comparar' ? 'à comparação' : detalheOrigem.view === 'admin' ? 'ao ADM' : 'aos ' + ROT[detalheOrigem.view]);
   }
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.getElementById('view-'+view).classList.add('active');
@@ -3951,6 +3960,7 @@ function nav(view){
   if(view === 'pregoes') pregoesUsuarioCarregar();
   if(view === 'favoritos') renderFavoritos();
   if(view === 'alertas') renderAlertas();
+  if(view === 'andamento') andRender();
   if(view === 'admin'){ renderAdmin(); avisarSugestoesProfissao(); avisarFeedbacks(); carregarLeadsAdmin(); carregarMotivosPadrao(); carregarStatusFontes().then(()=>{ renderCaixaEntrada(); renderDiarioOficial(); }); adminTab(adminTabAtual||'hoje'); carregarContagensHoje(); renderUsuariosAdmin(); renderFeedbacksAdmin(); renderSugestoesProfissaoAdmin(); renderSolicitacoesIndiceAdmin(); }
   if(view === 'minha-conta'){ renderMinhaConta(); atualizarStatusPedidoPlano(); carregarMinhaAssinatura(); carregarAvisoProEncerrado(); }
   if(view === 'sobre') renderMapaEditais();
@@ -5438,6 +5448,11 @@ function renderMinhaConta(){
         <span class="ca-txt"><strong>Meus Alertas</strong><small id="atalho-alertas-txt">${alertasAtalhoTexto()}</small></span>
         <span class="ca-seta" aria-hidden="true">›</span>
       </button>
+      ${(userProfile && userProfile.teste) || adminAuthed ? `<button type="button" class="conta-atalho" onclick="nav('andamento')">
+        <span class="ca-ico" aria-hidden="true">📋</span>
+        <span class="ca-txt"><strong>Editais em andamento</strong><small>${andResumoAtalho()}</small></span>
+        <span class="ca-seta" aria-hidden="true">›</span>
+      </button>` : ''}
       <button type="button" class="conta-atalho" onclick="nav('favoritos')">
         <span class="ca-ico" aria-hidden="true">★</span>
         <span class="ca-txt"><strong>Meus Favoritos</strong><small>${acompanhados.length ? acompanhados.length + ' edital(is) salvo(s)' : 'Editais que você salvou'}</small></span>
@@ -7895,6 +7910,86 @@ async function clearAlertPrefs(){
   renderAlertChips();
   renderAlertas();
   toast('Critérios de alerta limpos');
+}
+
+/* ================= EDITAIS EM ANDAMENTO (kanban, piloto) =================
+   Etapas: int (interesse) > doc (reunindo documentos) > pronto (documentação pronta) > insc (inscrito) > aguarda (aguardando resultado) > cred (credenciado) > arq (arquivado).
+   As três primeiras podem ser automáticas (interesse marcado, checklist em andamento ou completo); a etapa escolhida na mão sempre vale mais. */
+const AND_ETAPAS = [
+  { k:'int', n:'Interesse' }, { k:'doc', n:'Reunindo documentos' }, { k:'pronto', n:'Documentação pronta' },
+  { k:'insc', n:'Inscrito' }, { k:'aguarda', n:'Aguardando resultado' }, { k:'cred', n:'Credenciado' }, { k:'arq', n:'Arquivado' }];
+let _andEst = {}, _andUser = null, _andAtual = null;
+async function andCarregar(){
+  const uid = userProfile && userProfile.id; if(!uid || !_sb) return;
+  _andUser = uid; _andEst = {};
+  try{ const { data } = await _sb.from('acompanhamento_editais').select('edital_key, etapa').eq('user_id', uid); (data || []).forEach(r=>_andEst[r.edital_key] = r.etapa); }catch(e){}
+}
+function andEtapaDe(o){
+  const man = _andEst[String(o.id)]; if(man) return man;
+  const r = checklistResumo(o);
+  if(r && r.total && r.done >= r.total) return 'pronto';
+  if(r && r.done > 0) return 'doc';
+  if(_adEst[String(o.id)] === 'i') return 'int';
+  return null;
+}
+function andItens(){
+  return oportunidades.filter(o=>visivelAoCliente(o)).map(o=>({ o, e: andEtapaDe(o) })).filter(x=>x.e);
+}
+function andResumoAtalho(){
+  try{
+    const n = andItens().filter(x=>x.e !== 'arq' && x.e !== 'cred').length;
+    return n ? n + (n === 1 ? ' edital em andamento' : ' editais em andamento') : 'Organize seus editais por etapa';
+  }catch(e){ return 'Organize seus editais por etapa'; }
+}
+function andAviso(o, e){
+  if(e === 'insc' || e === 'aguarda' || e === 'cred' || e === 'arq') return '';
+  const prazo = o.prazo && !/indeterm/i.test(o.prazo) ? parseDate(o.prazo) : null;
+  if(!prazo || isNaN(prazo.getTime())) return '';
+  try{
+    const ruins = certResumo().datas.filter(x=>x.d < prazo);
+    if(!ruins.length) return '';
+    const c = ruins[0];
+    return (CERT_ROTULOS[c.k] || 'Uma certidão') + (c.falta < 0 ? ' venceu em ' : ' vence em ') + c.d.toLocaleDateString('pt-BR') + ', antes do prazo do edital';
+  }catch(e){ return ''; }
+}
+async function andMover(id, etapa){
+  const uid = userProfile && userProfile.id; if(!uid || !etapa) return;
+  _andEst[String(id)] = etapa;
+  try{ await _sb.from('acompanhamento_editais').upsert({ user_id: uid, edital_key: String(id), etapa, atualizado_em: new Date().toISOString() }); }catch(e){ toast('Não foi possível salvar agora. Tente de novo.'); }
+  _andAtual = etapa;
+  andRender();
+}
+async function andRender(){
+  const et = document.getElementById('and-etapas'), cards = document.getElementById('and-cards'); if(!et || !cards) return;
+  if(!userProfile){ cards.innerHTML = '<div class="center-empty"><h3>Entre para acompanhar seus editais</h3><button class="btn-primary" onclick="nav(\'login\')">Entrar</button></div>'; return; }
+  if(_andUser !== userProfile.id) await andCarregar();
+  if(_adEstUser !== userProfile.id) await adEstCarregar();
+  const itens = andItens(), cont = {};
+  itens.forEach(x=>cont[x.e] = (cont[x.e] || 0) + 1);
+  if(!_andAtual || !AND_ETAPAS.some(s=>s.k === _andAtual)) _andAtual = (AND_ETAPAS.find(s=>cont[s.k]) || AND_ETAPAS[1]).k;
+  document.getElementById('and-resumo').textContent = itens.filter(x=>x.e !== 'arq' && x.e !== 'cred').length + ' em andamento';
+  et.innerHTML = AND_ETAPAS.map(s=>{
+    const on = s.k === _andAtual;
+    return `<button type="button" class="btn-ghost" onclick="_andAtual='${s.k}'; andRender()" style="flex:0 0 auto; padding:6px 12px; font-size:12.5px; border-radius:999px; ${on ? 'border-color:var(--teal); color:var(--teal); font-weight:700;' : ''}">${s.n} ${cont[s.k] || 0}</button>`;
+  }).join('');
+  const lista = itens.filter(x=>x.e === _andAtual).sort((a,b)=>cmpPrazo(a.o, b.o));
+  if(!lista.length){
+    cards.innerHTML = '<div class="center-empty"><p>Nenhum edital nesta etapa.</p>' + (_andAtual === 'int' ? '<p class="caption">Abra um edital e toque em "Tenho interesse" para ele aparecer aqui.</p>' : '') + '</div>';
+    return;
+  }
+  cards.innerHTML = lista.map(({o, e})=>{
+    const r = checklistResumo(o), aviso = andAviso(o, e);
+    const barra = r ? `<div style="display:flex; align-items:center; gap:8px; font-size:12px; color:var(--ink-muted); margin-top:8px;"><div style="flex:1; height:6px; border-radius:3px; background:var(--bg-elevated);"><div style="width:${r.pct}%; height:6px; border-radius:3px; background:var(--teal);"></div></div>${r.done} de ${r.total} documentos</div>` : '';
+    return `<div class="panel" style="margin-bottom:10px; cursor:pointer;" onclick="openDetalhe(${o.id})">
+      <div style="font-weight:700; font-size:14px;">${esc(o.orgao || '')}${o.cidade ? ' — ' + esc(o.cidade) + '/' + esc(o.uf || '') : ''}</div>
+      <div style="font-size:12.5px; color:var(--ink-muted); margin-top:2px;">${esc(String(o.objeto || o.edital || '').slice(0, 110))}</div>
+      ${barra}
+      ${aviso ? `<div style="margin-top:8px; font-size:12px; padding:5px 8px; border-radius:7px; background:rgba(245,169,62,0.12); color:var(--amber);">⚠ ${esc(aviso)}</div>` : ''}
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:10px;" onclick="event.stopPropagation()">
+        <span class="caption" style="margin:0;">Prazo: ${esc(o.prazo || '—')}</span>
+        <select style="width:auto; font-size:12px;" onchange="andMover(${o.id}, this.value)"><option value="">Mover para…</option>${AND_ETAPAS.filter(s=>s.k !== e).map(s=>`<option value="${s.k}">${s.n}</option>`).join('')}</select>
+      </div></div>`;
+  }).join('');
 }
 
 /* ================= SINO DE NOTIFICAÇÕES ================= */
