@@ -5435,7 +5435,7 @@ function renderMinhaConta(){
     <div class="conta-atalhos" role="navigation" aria-label="Atalhos da minha conta">
       <button type="button" class="conta-atalho" onclick="nav('alertas')">
         <span class="ca-ico" aria-hidden="true">🔔</span>
-        <span class="ca-txt"><strong>Meus Alertas</strong><small>Seus critérios de aviso</small></span>
+        <span class="ca-txt"><strong>Meus Alertas</strong><small id="atalho-alertas-txt">${alertasAtalhoTexto()}</small></span>
         <span class="ca-seta" aria-hidden="true">›</span>
       </button>
       <button type="button" class="conta-atalho" onclick="nav('favoritos')">
@@ -7895,9 +7895,15 @@ function marcarTodosVistosSino(ev){
   storeSet(ukey('sinoVistos'), [...sinoVistos]);
   renderBell();
 }
+function alertasAtalhoTexto(){
+  if(alertaSemCriterio()) return 'Seus critérios de aviso';
+  const n = matchedAlertItems().filter(o=>!sinoVistos.has(o.id)).length;
+  return n > 0 ? '<span style="color:var(--amber); font-weight:700;">● ' + n + (n === 1 ? ' edital novo para ver' : ' editais novos para ver') + '</span>' : 'Nenhum edital novo por enquanto';
+}
 function renderBell(){
   const items = matchedAlertItems();
   const novos = items.filter(o=>!sinoVistos.has(o.id));
+  const atalho = document.getElementById('atalho-alertas-txt'); if(atalho) atalho.innerHTML = alertasAtalhoTexto();
   const badge = document.getElementById('bell-badge');
   const list = document.getElementById('bell-list');
   if(!badge || !list) return;
