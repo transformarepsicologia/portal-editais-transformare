@@ -5559,9 +5559,31 @@ async function adMarcar(id, estado){
     if(estado) await _sb.from('aderentes_dispensados').upsert({ user_id: uid, edital_key: k, estado });
     else await _sb.from('aderentes_dispensados').delete().eq('user_id', uid).eq('edital_key', k);
   } else await storeSet(ukey('aderentesEstado'), _adEst);
-  toast(estado === 'x' ? 'Edital retirado da sua lista de aderentes.' : estado === 'l' ? 'Guardado em "Ver mais tarde".' : 'Edital de volta à lista.');
+  toast(estado === 'x' ? 'Edital retirado das suas listas.' : estado === 'i' ? 'Marcado como "tenho interesse".' : estado === 'l' ? 'Guardado em "Ver mais tarde".' : 'Edital de volta à lista.');
   contaAderentesRender();
+  try{ renderAlertas(); renderBell(); detalheInteresseRender(); }catch(e){}
 }
+/* Triagem dentro do edital: "tenho interesse" (i) ou "não tenho interesse" (x). Os dois tiram o edital das listas de alertas e de aderentes. */
+async function interesseMarcar(id, estado){
+  if(!exigirCadastro('marcar interesse nos editais')) return;
+  if(_adEstUser !== (userProfile && userProfile.id)) await adEstCarregar();
+  const atual = _adEst[String(id)];
+  await adMarcar(id, atual === estado ? '' : estado);
+  if(estado === 'i' && atual !== 'i' && !favoritos.has(id) && (ehEssencial() || favoritos.size < MAX_FAVORITOS)){
+    favoritos.add(id); await storeSet(ukey('favoritos'), [...favoritos]); registrarAtividade(favoritos.size);
+    toast('Marcado como "tenho interesse" e salvo nos seus favoritos.');
+  }
+}
+function detalheInteresseRender(){
+  const host = document.getElementById('detalhe-content'); if(!host || !userProfile) return;
+  const id = currentDetailId; if(id == null) return;
+  let box = document.getElementById('detalhe-interesse');
+  if(!box){ box = document.createElement('div'); box.id = 'detalhe-interesse'; host.insertAdjacentElement('afterbegin', box); }
+  const est = _adEst[String(id)];
+  const b = (v, t, cor) => `<button type="button" class="btn-ghost" style="flex:1 1 160px; ${est === v ? 'border-color:' + cor + '; color:' + cor + '; font-weight:700; background:rgba(128,128,128,.12);' : ''}" onclick="interesseMarcar(${id}, '${v}')">${t}</button>`;
+  box.innerHTML = `<div class="panel" style="margin-bottom:14px;"><div style="font-size:13px; font-weight:600; margin-bottom:8px;">Esse edital faz sentido para você?</div><div style="display:flex; gap:8px; flex-wrap:wrap;">${b('i', '👍 Tenho interesse', 'var(--teal)')}${b('x', '👎 Não tenho interesse', 'var(--coral)')}</div><div class="caption" style="margin-top:8px;">Ao marcar, o edital sai das suas listas de alertas e de aderentes${est ? '. Toque de novo no botão marcado para desfazer' : ''}.</div></div>`;
+}
+
 function adBarraHTML(id){
   return `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:8px;" onclick="event.stopPropagation()"><button type="button" class="btn-ghost" onclick="adMarcar(${id}, 'l')">Ver mais tarde</button><button type="button" class="btn-ghost" style="border-color:var(--coral); color:var(--coral);" onclick="adMarcar(${id}, 'x')">Excluir da lista</button></div>`;
 }
@@ -5575,7 +5597,7 @@ function adOcultosRender(box, ocultos){
       (est === 'l' ? `<button type="button" class="btn-ghost" style="flex:0 0 auto;" onclick="adMarcar(${o.id}, 'x')">Excluir</button>` : '') +
       `<button type="button" class="btn-ghost" style="flex:0 0 auto;" onclick="adMarcar(${o.id}, '')">Voltar à lista</button></div>`).join('') + '</div></details>';
   };
-  el.innerHTML = grupo('l', '🕒 Ver mais tarde') + grupo('x', '🗑 Excluídos da lista');
+  el.innerHTML = grupo('i', '👍 Com interesse') + grupo('l', '🕒 Ver mais tarde') + grupo('x', '🗑 Sem interesse / excluídos');
 }
 function contaAderentesRender(){
   const adBox = document.getElementById('conta-aderentes'); if(!adBox) return;
@@ -6260,6 +6282,7 @@ function openDetalhe(id){
   if(o.origemSupabase || o.ehPregao) carregarDadosPncp(o);
   if(o.origemSupabase && typeof adminAuthed !== 'undefined' && adminAuthed) carregarPastaEdital(o.id);   // ADM: link da pasta do Drive deste edital
   nav('detalhe');
+  if(userProfile){ (_adEstUser === userProfile.id ? Promise.resolve() : adEstCarregar()).then(detalheInteresseRender); }
 }
 // ===== Dados do PNCP (página do edital): tudo o que aparece na página do PNCP, lido automaticamente =====
 function _pncpDH(v){
@@ -7848,17 +7871,23 @@ function renderAlertas(){
     list.innerHTML = `<div class="empty-state">Selecione ao menos um critério acima para ver oportunidades compatíveis.</div>`;
     return;
   }
-  const items = oportunidades.filter(o=>{
+  const todos = oportunidades.filter(o=>{
     if(!visivelAoCliente(o)) return false;
     if(situacaoExibida(o)==='Encerrado') return false;
     return alertaCombina(o);
   });
-  countEl.textContent = `${items.length} compatível(is)`;
+  const items = todos.filter(o=>!_adEst[String(o.id)]).sort((a,b)=>(sinoVistos.has(a.id)?1:0)-(sinoVistos.has(b.id)?1:0));
+  const nNovos = items.filter(o=>!sinoVistos.has(o.id)).length;
+  countEl.textContent = `${items.length} compatível(is)` + (nNovos ? ` · ${nNovos} novo(s)` : '') + (todos.length > items.length ? ` · ${todos.length - items.length} já avaliado(s)` : '');
   if(items.length===0){
     list.innerHTML = `<div class="empty-state">Nenhuma oportunidade ativa combina com esse perfil no momento.</div>`;
     return;
   }
-  items.forEach(o=>list.appendChild(renderCard(o)));
+  items.forEach(o=>{
+    const c = renderCard(o);
+    if(!sinoVistos.has(o.id)) c.insertAdjacentHTML('afterbegin', '<div style="display:inline-block; margin:0 0 6px; padding:2px 9px; border-radius:999px; background:var(--amber); color:#1a1a1a; font-size:11px; font-weight:700; letter-spacing:.4px;">● NOVO</div>');
+    list.appendChild(c);
+  });
 }
 async function clearAlertPrefs(){
   alertPrefs = {profTexto:'', uf:new Set(), mod:new Set()};
@@ -7873,6 +7902,7 @@ function matchedAlertItems(){
   if(alertaSemCriterio()) return [];
   return oportunidades.filter(o=>{
     if(!visivelAoCliente(o)) return false;
+    if(_adEst[String(o.id)]) return false;   // já triado (interesse / sem interesse / ver mais tarde)
     if(situacaoExibida(o)==='Encerrado') return false;
     return alertaCombina(o);
   });
@@ -7942,6 +7972,7 @@ async function loadUserData(){
   alertPrefs = a ? {profTexto:a.profTexto || (a.prof||[])[0] || '', uf:new Set((a.uf||[]).slice(0,ALERTA_MAX_UF)), mod:new Set(a.mod||[])} : {profTexto:'', uf:new Set(), mod:new Set()};
   alertasSincronizarServidor();   // cópia no servidor dos critérios já guardados neste aparelho (o aviso por WhatsApp usa)
   await carregarSinoVistos();
+  try{ await adEstCarregar(); }catch(e){}
   const d = await storeGet(ukey('docChecks'));
   docChecks = d || {};
   sincronizarChecklist();
