@@ -1692,6 +1692,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
   <div class="op-tabs" data-op-tabs></div>
   <div id="and-resumo" class="caption" style="margin:-6px 0 10px;"></div>
   <div id="and-etapas" style="display:flex; gap:6px; overflow-x:auto; padding:2px 2px 10px;"></div>
+  <div id="and-filtros" style="display:flex; gap:8px; flex-wrap:wrap; margin:0 0 12px;"></div>
   <div id="and-cards"></div>
 </section>
 
@@ -8184,6 +8185,20 @@ async function andAdicionar(id, etapa){
   toast(etapa === '__rm' ? 'Edital removido do quadro' : 'Edital no quadro, etapa: ' + AND_ETAPAS.find(x=>x.k===etapa).n);
   detalheInteresseRender();
 }
+let _andOrd = 'prazo', _andFPrazo = '', _andFDocs = '';
+function andDiasPara(o){
+  if(!o.prazo || /indeterm/i.test(o.prazo)) return null;
+  const d = parseDate(o.prazo); if(!d || isNaN(d.getTime())) return null;
+  const h = new Date(); h.setHours(0,0,0,0);
+  return Math.round((d - h) / 86400000);
+}
+function andPrazoTexto(o){
+  if(o.prazo && /indeterm/i.test(o.prazo)) return 'Prazo indeterminado';
+  const n = andDiasPara(o);
+  if(n === null) return 'Prazo: ' + (o.prazo || 'não informado');
+  return 'Prazo: ' + o.prazo + (n < 0 ? ' · encerrado' : n === 0 ? ' · termina hoje' : n === 1 ? ' · falta 1 dia' : ' · faltam ' + n + ' dias');
+}
+function andFiltrar(v, valor){ if(v === 'ord') _andOrd = valor; else if(v === 'prazo') _andFPrazo = valor; else _andFDocs = valor; andRender(); }
 async function andRender(){
   const et = document.getElementById('and-etapas'), cards = document.getElementById('and-cards'); if(!et || !cards) return;
   if(!userProfile){ cards.innerHTML = '<div class="center-empty"><h3>Entre para acompanhar seus editais</h3><button class="btn-primary" onclick="nav(\'login\')">Entrar</button></div>'; return; }
@@ -8198,21 +8213,29 @@ async function andRender(){
     const on = s.k === _andAtual;
     return `<button type="button" class="btn-ghost" onclick="_andAtual='${s.k}'; andRender()" style="flex:0 0 auto; padding:6px 12px; font-size:12.5px; border-radius:999px; ${on ? 'border-color:var(--teal); color:var(--teal); font-weight:700;' : ''}">${s.n} ${cont[s.k] || 0}</button>`;
   }).join('');
-  const lista = itens.filter(x=>x.e === _andAtual).sort((a,b)=>cmpPrazo(a.o, b.o));
+  const pctDe = o=>{ const r = checklistResumo(o); return r ? r.pct : 0; };
+  const fb = document.getElementById('and-filtros');
+  if(fb) fb.innerHTML = `<select style="width:auto; font-size:12.5px;" onchange="andFiltrar('ord', this.value)"><option value="prazo" ${_andOrd === 'prazo' ? 'selected' : ''}>Ordenar: prazo mais próximo</option><option value="docs_maior" ${_andOrd === 'docs_maior' ? 'selected' : ''}>Ordenar: mais documentos prontos</option><option value="docs_menor" ${_andOrd === 'docs_menor' ? 'selected' : ''}>Ordenar: menos documentos prontos</option></select>`
+    + `<select style="width:auto; font-size:12.5px;" onchange="andFiltrar('prazo', this.value)"><option value="">Prazo: todos</option><option value="7" ${_andFPrazo === '7' ? 'selected' : ''}>Termina em até 7 dias</option><option value="15" ${_andFPrazo === '15' ? 'selected' : ''}>Termina em até 15 dias</option><option value="30" ${_andFPrazo === '30' ? 'selected' : ''}>Termina em até 30 dias</option></select>`
+    + `<select style="width:auto; font-size:12.5px;" onchange="andFiltrar('docs', this.value)"><option value="">Documentos: todos</option><option value="baixo" ${_andFDocs === 'baixo' ? 'selected' : ''}>Menos de 50% prontos</option><option value="medio" ${_andFDocs === 'medio' ? 'selected' : ''}>50% a 99% prontos</option><option value="pronto" ${_andFDocs === 'pronto' ? 'selected' : ''}>100% prontos</option></select>`;
+  let lista = itens.filter(x=>x.e === _andAtual);
+  if(_andFPrazo) lista = lista.filter(x=>{ const n = andDiasPara(x.o); return n !== null && n >= 0 && n <= Number(_andFPrazo); });
+  if(_andFDocs) lista = lista.filter(x=>{ const p = pctDe(x.o); return _andFDocs === 'baixo' ? p < 50 : _andFDocs === 'medio' ? (p >= 50 && p < 100) : p >= 100; });
+  lista.sort((a,b)=> _andOrd === 'docs_maior' ? pctDe(b.o) - pctDe(a.o) : _andOrd === 'docs_menor' ? pctDe(a.o) - pctDe(b.o) : cmpPrazo(a.o, b.o));
   if(!lista.length){
-    cards.innerHTML = '<div class="center-empty"><p>Nenhum edital nesta etapa.</p>' + (!itens.length ? '<p class="caption">Abra um edital e use "Acompanhar em andamento", no fim da página, para ele aparecer aqui.</p>' : '') + '</div>';
+    cards.innerHTML = '<div class="center-empty"><p>' + ((_andFPrazo || _andFDocs) ? 'Nenhum edital desta etapa combina com os filtros.' : 'Nenhum edital nesta etapa.') + '</p>' + (!itens.length ? '<p class="caption">Abra um edital e use "Acompanhar em andamento", no fim da página, para ele aparecer aqui.</p>' : '') + '</div>';
     return;
   }
   cards.innerHTML = lista.map(({o, e})=>{
     const r = checklistResumo(o), aviso = andAviso(o, e);
-    const barra = r ? `<div style="display:flex; align-items:center; gap:8px; font-size:12px; color:var(--ink-muted); margin-top:8px;"><div style="flex:1; height:6px; border-radius:3px; background:var(--bg-elevated);"><div style="width:${r.pct}%; height:6px; border-radius:3px; background:var(--teal);"></div></div>${r.done} de ${r.total} documentos</div>` : '';
+    const barra = r ? `<div style="display:flex; align-items:center; gap:8px; font-size:12px; color:var(--ink-muted); margin-top:8px;"><div style="flex:1; height:6px; border-radius:3px; background:var(--bg-elevated);"><div style="width:${r.pct}%; height:6px; border-radius:3px; background:var(--teal);"></div></div><strong style="color:var(--ink);">${r.pct}%</strong> · ${r.done} de ${r.total} documentos</div>` : `<div class="caption" style="margin-top:8px;">Checklist de documentos ainda não disponível para este edital.</div>`;
     return `<div class="panel" style="margin-bottom:10px; cursor:pointer;" onclick="openDetalhe(${o.id})">
       <div style="font-weight:700; font-size:14px;">${esc(o.orgao || '')}${o.cidade ? ' — ' + esc(o.cidade) + '/' + esc(o.uf || '') : ''}</div>
       <div style="font-size:12.5px; color:var(--ink-muted); margin-top:2px;">${esc(String(o.objeto || o.edital || '').slice(0, 110))}</div>
       ${barra}
       ${aviso ? `<div style="margin-top:8px; font-size:12px; padding:5px 8px; border-radius:7px; background:rgba(245,169,62,0.12); color:var(--amber);">⚠ ${esc(aviso)}</div>` : ''}
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:10px;" onclick="event.stopPropagation()">
-        <span class="caption" style="margin:0;">Prazo: ${esc(o.prazo || '—')}</span>
+        <span style="font-size:13px; font-weight:600; ${andDiasPara(o) !== null && andDiasPara(o) <= 7 ? 'color:var(--amber);' : ''}">${esc(andPrazoTexto(o))}</span>
         <select style="width:auto; font-size:12px;" onchange="andMover(${o.id}, this.value)"><option value="">Mover para…</option>${AND_ETAPAS.filter(s=>s.k !== e).map(s=>`<option value="${s.k}">${s.n}</option>`).join('')}<option value="__rm">Remover do quadro</option></select>
       </div></div>`;
   }).join('');
