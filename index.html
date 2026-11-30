@@ -7327,7 +7327,7 @@ function ckBannerVersaoHTML(o){
   if(d.removidos.length) partes.push(d.removidos.length + (d.removidos.length === 1 ? ' item que saiu' : ' itens que saíram'));
   const lista = d.novosItens.slice(0, 6).map(t=>'<li>' + esc(t) + '</li>').join('');
   return `<div class="atencao-box" style="margin:0 0 12px;">🔄 <strong>A lista de documentos deste edital foi atualizada</strong>${partes.length ? ' (' + partes.join(', ') + ')' : ''}.
-    Você continua vendo a sua lista de antes, com todas as suas marcações e anexos. Atualizar é opcional: ao atualizar, mantemos o que você já marcou e guardamos uma cópia da lista anterior.
+    Você continua vendo a sua lista de antes, com todas as suas marcações e anexos. Atualizar é opcional: ao atualizar, mantemos o que você já marcou e guardamos uma cópia da lista anterior. <strong>Atenção:</strong> talvez você precise anexar algum documento novamente, principalmente nos itens que foram reescritos.
     ${lista ? '<details style="margin-top:6px;"><summary style="cursor:pointer;">Ver os itens novos</summary><ul style="margin:6px 0 0 18px;">' + lista + '</ul></details>' : ''}
     <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;"><button type="button" class="btn-primary" style="padding:7px 14px; font-size:13px;" onclick="ckAtualizarVersao(${o.id})">Atualizar o meu checklist</button>
     <button type="button" class="btn-ghost" style="padding:7px 14px; font-size:13px;" onclick="this.closest('.atencao-box').style.display='none'">Agora não</button></div></div>`;
@@ -7353,7 +7353,7 @@ async function ckAtualizarVersao(oid){
   docChecks[oid] = depois; await storeSet(ukey('docChecks'), docChecks);
   if(!(await salvarChecklistNaConta(oid, { lista_base: null }))){ toast('Não foi possível atualizar agora. Tente de novo.'); return; }
   o.documentos = novos; delete o.documentosNovos; delete _listaBase[oid];
-  toast('Checklist atualizado. Suas marcações e anexos foram mantidos.');
+  toast('Checklist atualizado. Confira os itens: talvez seja preciso anexar algum documento novamente.');
   if(currentDetailId === oid) openDetalhe(oid);
   try{ opTabsRender(); }catch(e){}
 }
