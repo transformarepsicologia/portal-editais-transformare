@@ -440,6 +440,12 @@ html[data-theme="light"] .how-head .how-intro{color:var(--ink-muted);}
 .filter-panel{
   background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:18px 20px; margin-bottom:22px;
 }
+.op-modal-bg{position:fixed; inset:0; background:rgba(0,0,0,.55); display:flex; align-items:center; justify-content:center; z-index:9999; padding:16px;}
+.op-modal{background:var(--bg-card); border:1px solid var(--border); border-radius:14px; max-width:420px; width:100%; padding:20px;}
+.op-modal h3{margin:0 0 8px; font-size:18px;}
+.op-modal p{margin:0 0 16px; font-size:14px; line-height:1.55; color:var(--ink-muted);}
+.op-modal .op-btns{display:flex; gap:8px; flex-wrap:wrap;}
+.op-modal .op-btns button{flex:1 1 120px;}
 .op-tabs{display:flex; gap:6px; overflow-x:auto; padding:2px 2px 12px; margin:-4px 0 6px;}
 .op-tabs:empty{display:none;}
 .op-tabs button{flex:0 0 auto; padding:7px 14px; font-size:13px; border-radius:999px;}
@@ -1716,6 +1722,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
   </div>
 
   <div class="admin-flag" style="background:rgba(140,124,240,0.1); border-color:rgba(140,124,240,0.35); color:var(--violet-texto);">ℹ Os alertas aparecem aqui e na sua área Minha conta. Para ser avisado no celular, ative as notificações logo abaixo.</div>
+  <div id="op-feed" style="display:none;"></div>
   <details class="filter-panel alerta-sec" style="display:none;"><summary>🔔 Notificações no celular</summary><div id="push-card"></div></details>
   <details class="filter-panel alerta-sec" style="display:none;"><summary>💬 Mensagens por WhatsApp</summary><div id="wa-aviso-card"></div></details>
 
@@ -1726,11 +1733,13 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
     <div class="form-actions" style="margin-top:6px;"><button class="btn-ghost" onclick="clearAlertPrefs()">Limpar critérios</button></div>
   </details>
 
+  <div id="alert-lista-bloco">
   <div style="display:flex; justify-content:space-between; align-items:baseline; margin-top:32px; flex-wrap:wrap; gap:8px;">
     <div class="section-title" style="font-size:19px; margin:0;">Compatíveis com seu perfil</div>
     <div class="result-count" id="alert-count" style="margin-bottom:0;"></div>
   </div>
   <div class="op-grid" id="alert-list" style="margin-top:14px;"></div>
+  </div>
 </section>
 
 <!-- ===================== MINHA CONTA ===================== -->
@@ -3978,6 +3987,7 @@ function nav(view){
   if(view === 'favoritos') renderFavoritos();
   if(view === 'alertas') renderAlertas();
   if(view === 'andamento') andRender();
+  if(view === 'alertas' && layoutOp()) opNovCarregar();
   if(view === 'aderentes') aderentesViewRender();
   if(['alertas','aderentes','favoritos','andamento'].includes(view)) opTabsRender(view);
   if(view === 'admin'){ renderAdmin(); avisarSugestoesProfissao(); avisarFeedbacks(); carregarLeadsAdmin(); carregarMotivosPadrao(); carregarStatusFontes().then(()=>{ renderCaixaEntrada(); renderDiarioOficial(); }); adminTab(adminTabAtual||'hoje'); carregarContagensHoje(); renderUsuariosAdmin(); renderFeedbacksAdmin(); renderSugestoesProfissaoAdmin(); renderSolicitacoesIndiceAdmin(); }
@@ -4566,10 +4576,11 @@ async function toggleFav(id){
 }
 function renderFavoritos(){
   carregarNovidadesFavoritos();
+  try{ opTabsRender(); }catch(e){}
   const list = document.getElementById('fav-list');
   const countEl = document.getElementById('fav-count');
   list.innerHTML = '';
-  let items = oportunidades.filter(o=>favoritos.has(o.id) && visivelAoCliente(o));
+  let items = oportunidades.filter(o=>favoritos.has(o.id) && visivelAoCliente(o) && !(layoutOp() && opEmAndamento(o)));
   const sort = document.getElementById('fav-sort').value;
   if(sort === 'prazo') items = [...items].sort(cmpPrazo);
   else if(sort === 'indice') items = [...items].sort((a,b)=>b.indice-a.indice);
@@ -4586,6 +4597,7 @@ function renderFavoritos(){
 async function carregarNovidadesFavoritos(){
   const box = document.getElementById('fav-novidades'); if(!box) return;
   box.style.display = 'none'; box.innerHTML = '';
+  if(layoutOp()) return;   // no novo layout os avisos ficam na aba Novos
   if(!(userProfile && userProfile.teste && userProfile.plano === 'essencial')) return;
   let dados = [];
   try{
@@ -5611,6 +5623,7 @@ async function interesseMarcar(id, estado){
   const atual = _adEst[String(id)];
   await adMarcar(id, atual === estado ? '' : estado);
   if(estado === 'x' && atual !== 'x' && _andEst[String(id)]) await andRemover(id);   // sem interesse: sai também do quadro de andamento
+  if(estado === 'i' && atual !== 'i' && layoutOp()){ opPerguntaAndamento(id); return; }
   if(estado === 'i' && atual !== 'i' && !favoritos.has(id) && (ehEssencial() || favoritos.size < MAX_FAVORITOS)){
     favoritos.add(id); await storeSet(ukey('favoritos'), [...favoritos]); registrarAtividade(favoritos.size);
     toast('Marcado como "tenho interesse" e salvo nos seus favoritos.');
@@ -5647,8 +5660,9 @@ function contaAderentesRender(){
   if(_adEstUser !== (userProfile && userProfile.id)){ adEstCarregar().then(contaAderentesRender); return; }
   const pro = ehPro();
   const altasTodas = _contaAd.filter(x=>x.ad.pct >= 70 && (pro || x.o.ehPregao));
-  const altas = altasTodas.filter(x => !_adEst[String(x.o.id)]);
-  adOcultosRender(adBox, altasTodas.filter(x => _adEst[String(x.o.id)]));
+  const lo = layoutOp();   // novo layout: favorito e em andamento já têm aba própria; "tenho interesse" continua na lista
+  const altas = altasTodas.filter(x => lo ? opNaListaAderentes(x.o) : !_adEst[String(x.o.id)]);
+  adOcultosRender(adBox, altasTodas.filter(x => lo ? ['l','x'].includes(_adEst[String(x.o.id)]) : _adEst[String(x.o.id)]));
   const nP = altas.filter(x=>x.o.ehPregao).length, nC = altas.length - nP;
   const chips = document.getElementById('conta-aderentes-chips');
   if(chips){
@@ -5671,7 +5685,7 @@ function contaAderentesRender(){
   lista.slice(0,20).forEach(({o, ad})=>{
     const card = renderCard(o);
     inserirNotaNoCard(card, ad, o);
-    card.insertAdjacentHTML('beforeend', adBarraHTML(o.id));
+    card.insertAdjacentHTML('beforeend', lo ? opAderBarraHTML(o.id) : adBarraHTML(o.id));
     adBox.appendChild(card);
   });
   if(lista.length>20 && mais) mais.textContent = `Mostrando 20 de ${lista.length}.`;
@@ -6327,6 +6341,7 @@ function openDetalhe(id){
   if(o.origemSupabase && typeof adminAuthed !== 'undefined' && adminAuthed) carregarPastaEdital(o.id);   // ADM: link da pasta do Drive deste edital
   nav('detalhe');
   if(userProfile){ (_adEstUser === userProfile.id ? Promise.resolve() : adEstCarregar()).then(detalheInteresseRender); }
+  try{ opAvisoLeitura(id); }catch(e){}
 }
 // ===== Dados do PNCP (página do edital): tudo o que aparece na página do PNCP, lido automaticamente =====
 function _pncpDH(v){
@@ -7115,6 +7130,7 @@ async function pergAdmSalvar(oid){
   o.perguntas = lista; _pergAdmRedesenhar(oid); toast('Perguntas salvas.');
 }
 function heroCheck(oid, done, total, pct){
+  try{ opChecklistCompleto(oid, total, pct); }catch(e){}
   const el = document.getElementById('hero-check-' + oid); if(!el) return;
   const oHero = oportunidades.find(x=>x.id === oid);
   if(!userProfile || !total || (oHero && !editalDaMinhaProfissao(oHero))){ el.style.display = 'none'; return; }
@@ -7907,6 +7923,9 @@ async function renderAvisoPlanoRadar(){   // faixa na tela de Alertas, só enqua
 function renderAlertas(){
   renderAvisoPlanoRadar();
   pushRender(); pushCarregar(); waAvisoCarregar();
+  const _blk = document.getElementById('alert-lista-bloco'), _feed = document.getElementById('op-feed');
+  if(layoutOp()){ if(_blk) _blk.style.display = 'none'; if(_feed) _feed.style.display = ''; opFeedRender(); return; }
+  if(_blk) _blk.style.display = ''; if(_feed) _feed.style.display = 'none';
   const list = document.getElementById('alert-list');
   const countEl = document.getElementById('alert-count');
   list.innerHTML = '';
@@ -7962,13 +7981,13 @@ function aderentesViewRender(){
 }
 function opContagens(){
   const c = { alertas:0, aderentes:0, favoritos:0, andamento:0 };
-  try{ c.alertas = matchedAlertItems().filter(o=>!sinoVistos.has(o.id)).length; }catch(e){}
+  try{ c.alertas = opFeedItens().length; }catch(e){}
   try{
     if(!_contaAd.length) _contaAd = aderentesCalc();
     const pro = ehPro();
-    c.aderentes = _contaAd.filter(x=>x.ad.pct >= 70 && (pro || x.o.ehPregao) && !_adEst[String(x.o.id)]).length;
+    c.aderentes = _contaAd.filter(x=>x.ad.pct >= 70 && (pro || x.o.ehPregao) && opNaListaAderentes(x.o)).length;
   }catch(e){}
-  try{ c.favoritos = oportunidades.filter(o=>favoritos.has(o.id) && visivelAoCliente(o)).length; }catch(e){}
+  try{ c.favoritos = oportunidades.filter(o=>favoritos.has(o.id) && visivelAoCliente(o) && !opEmAndamento(o)).length; }catch(e){}
   try{ c.andamento = andItens().filter(x=>x.e !== 'arq' && x.e !== 'cred').length; }catch(e){}
   return c;
 }
@@ -7988,6 +8007,127 @@ function opTabsRender(ativa){
     return `<button type="button" class="btn-ghost" onclick="nav('${v}')" style="${on ? 'border-color:var(--teal); color:var(--teal); font-weight:700;' : ''}">${t} <span style="${alerta ? 'color:var(--amber); font-weight:700;' : 'opacity:.75;'}">${n}</span></button>`;
   }).join('');
   hosts.forEach(h=>h.innerHTML = html);
+}
+
+/* ---- Minhas oportunidades: cada edital aparece em uma aba só ---- */
+function opEmAndamento(o){ const e = _andEst[String(o.id)]; return !!e && e !== 'arq'; }
+function opNaListaAderentes(o){
+  if(favoritos.has(o.id) || opEmAndamento(o)) return false;
+  const st = _adEst[String(o.id)];
+  return !(st === 'x' || st === 'l');   // "i" (tenho interesse) continua na lista, com aviso de atualizações
+}
+let _opNov = [];
+async function opNovCarregar(){
+  if(!layoutOp() || !_sb || !userProfile) return;
+  try{
+    const { data } = await _sb.from('favoritos_novidades').select('*').order('criado_em', { ascending:false }).limit(60);
+    _opNov = data || [];
+  }catch(e){}
+  try{ opTabsRender(); if(document.getElementById('view-alertas').classList.contains('active')) opFeedRender(); }catch(e){}
+}
+function opEditaisNovos(){
+  if(!userProfile) return [];
+  const corte = Date.now() - 7 * 86400000, min = userProfile.aderenciaMin || 70, temCrit = !alertaSemCriterio();
+  const out = [];
+  oportunidades.forEach(o=>{
+    if(!o.criadoEmISO || new Date(o.criadoEmISO).getTime() < corte) return;
+    if(!visivelAoCliente(o) || situacaoExibida(o) === 'Encerrado') return;
+    if(sinoVistos.has(o.id) || favoritos.has(o.id) || opEmAndamento(o) || _adEst[String(o.id)]) return;
+    let pct = null;
+    try{ if((userProfile.profs || []).length){ const a = calcularAderencia(o, userProfile); pct = a.pct; } }catch(e){}
+    if(pct !== null && pct >= min) out.push({ tipo:'aderente', o, pct });
+    else if(temCrit && alertaCombina(o)) out.push({ tipo:'alerta', o });
+  });
+  return out.sort((a,b)=>(b.pct||0) - (a.pct||0));
+}
+function opFeedItens(){
+  const nov = _opNov.filter(n=>!n.lida).map(n=>({ tipo:'nov', n }));
+  return nov.concat(opEditaisNovos());
+}
+const OP_ORIGEM = { favorito:'Favorito', andamento:'Em andamento', interesse:'Acompanhando' };
+function opFeedRender(){
+  const box = document.getElementById('op-feed'); if(!box) return;
+  const itens = opFeedItens();
+  const linha = x=>{
+    if(x.tipo === 'nov'){
+      const o = oportunidades.find(z=>z.id === 900000 + x.n.edital_id);
+      const nome = o ? `${esc(o.orgao || '')}${o.cidade ? ' — ' + esc(o.cidade) + '/' + esc(o.uf || '') : ''}` : 'Edital';
+      return `<div class="panel" style="margin-bottom:8px; cursor:pointer;" onclick="opAbrirAviso(${x.n.id}, ${900000 + x.n.edital_id})"><div class="caption" style="margin:0 0 2px; color:var(--amber); font-weight:700;">● ${esc(OP_ORIGEM[x.n.origem] || 'Atualização')} · atualização</div><div style="font-weight:700; font-size:14px;">${nome}</div><div style="font-size:13px; color:var(--ink-muted); margin-top:2px;">${esc(x.n.texto)}</div></div>`;
+    }
+    const o = x.o, rot = x.tipo === 'aderente' ? `Novo edital com ${x.pct}% de aderência` : 'Novo edital nos seus alertas';
+    return `<div class="panel" style="margin-bottom:8px; cursor:pointer;" onclick="openDetalhe(${o.id})"><div class="caption" style="margin:0 0 2px; color:var(--teal); font-weight:700;">● ${rot}</div><div style="font-weight:700; font-size:14px;">${esc(o.orgao || '')}${o.cidade ? ' — ' + esc(o.cidade) + '/' + esc(o.uf || '') : ''}</div><div style="font-size:13px; color:var(--ink-muted); margin-top:2px;">${esc(String(o.objeto || o.edital || '').slice(0, 110))}</div></div>`;
+  };
+  box.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin:4px 0 10px;"><div class="section-title" style="font-size:17px; margin:0;">Avisos para você <span class="caption" style="margin:0;">${itens.length ? itens.length + ' não lido(s)' : ''}</span></div>${itens.length ? '<button class="btn-ghost" style="font-size:12px; padding:5px 12px;" onclick="opMarcarTodosLidos()">Marcar todos como lidos</button>' : ''}</div>`
+    + (itens.length ? itens.map(linha).join('') : `<div class="empty-state" style="margin-bottom:12px;">Nenhum aviso novo. Aqui aparecem os editais novos aderentes ao seu perfil e as atualizações dos seus favoritos, dos editais em andamento e dos que você marcou com interesse.</div>`);
+}
+async function opAbrirAviso(idNov, idEdital){
+  const n = _opNov.find(x=>x.id === idNov); if(n) n.lida = true;
+  try{ await _sb.from('favoritos_novidades').update({ lida:true }).eq('id', idNov); }catch(e){}
+  openDetalhe(idEdital);
+  opTabsRender();
+}
+async function opMarcarTodosLidos(){
+  _opNov.forEach(n=>n.lida = true);
+  opEditaisNovos().forEach(x=>sinoVistos.add(x.o.id));
+  storeSet(ukey('sinoVistos'), [...sinoVistos]);
+  try{ await _sb.from('favoritos_novidades').update({ lida:true }).eq('lida', false); }catch(e){}
+  opFeedRender(); opTabsRender(); try{ renderBell(); }catch(e){}
+}
+function opModal(titulo, texto, botoes){
+  const old = document.getElementById('op-modal'); if(old) old.remove();
+  const d = document.createElement('div'); d.id = 'op-modal'; d.className = 'op-modal-bg';
+  d.innerHTML = `<div class="op-modal" role="dialog" aria-modal="true"><h3>${titulo}</h3><p>${texto}</p><div class="op-btns"></div></div>`;
+  const bar = d.querySelector('.op-btns');
+  botoes.forEach(b=>{
+    const bt = document.createElement('button'); bt.type = 'button'; bt.className = b.primario ? 'btn-primary' : 'btn-ghost'; bt.textContent = b.t;
+    bt.onclick = ()=>{ d.remove(); if(b.fn) b.fn(); };
+    bar.appendChild(bt);
+  });
+  document.body.appendChild(d);
+}
+function opPerguntaAndamento(id){
+  opModal('Adicionar aos editais em andamento?', 'Você marcou interesse neste edital. Quer começar a reunir a documentação e acompanhá-lo no quadro Em andamento? Se escolher "Agora não", ele continua na sua lista e você recebe um aviso se houver qualquer atualização.', [
+    { t:'Adicionar ao andamento', primario:true, fn: async ()=>{ await andMover(id, 'doc'); toast('Edital no quadro Em andamento'); try{ contaAderentesRender(); opTabsRender(); detalheInteresseRender(); }catch(e){} } },
+    { t:'Agora não', fn: ()=>toast('Tudo certo: você será avisado se o edital mudar.') }]);
+}
+function opAderBarraHTML(id){
+  const st = _adEst[String(id)];
+  const b = (t, fn, ativo, cor)=>`<button type="button" class="btn-ghost" style="flex:1 1 0; padding:7px 8px; font-size:12.5px; ${ativo ? 'border-color:' + cor + '; color:' + cor + '; font-weight:700;' : ''}" onclick="${fn}">${t}</button>`;
+  return `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;" onclick="event.stopPropagation()">${b('☆ Favoritar', `opFavoritar(${id})`, false, 'var(--amber)')}${b(st === 'i' ? '👍 Acompanhando' : '👍 Tenho interesse', `opInteresse(${id})`, st === 'i', 'var(--teal)')}${b('👎 Não tenho interesse', `opNaoInteresse(${id})`, false, 'var(--coral)')}</div>`
+    + (st === 'i' ? '<div class="caption" style="margin-top:6px;">Você será avisado se este edital mudar.</div>' : '');
+}
+async function opFavoritar(id){
+  if(!ehEssencial() && !favoritos.has(id) && favoritos.size >= MAX_FAVORITOS){ toast(`Você já tem ${MAX_FAVORITOS} editais favoritados — remova um para adicionar outro.`); return; }
+  favoritos.add(id); await storeSet(ukey('favoritos'), [...favoritos]); registrarAtividade(favoritos.size);
+  toast('Salvo nos favoritos'); contaAderentesRender(); opTabsRender();
+}
+async function opInteresse(id){
+  if(_adEstUser !== (userProfile && userProfile.id)) await adEstCarregar();
+  if(_adEst[String(id)] === 'i'){ await adMarcar(id, ''); return; }
+  await adMarcar(id, 'i'); opPerguntaAndamento(id);
+}
+async function opNaoInteresse(id){
+  if(_adEstUser !== (userProfile && userProfile.id)) await adEstCarregar();
+  await adMarcar(id, 'x');
+  if(_andEst[String(id)]) await andRemover(id);
+  if(favoritos.has(id)){ favoritos.delete(id); await storeSet(ukey('favoritos'), [...favoritos]); registrarAtividade(favoritos.size); }
+  opTabsRender();
+}
+let _leituraVista = null;
+async function opAvisoLeitura(id){
+  if(!layoutOp() || !userProfile) return;
+  if(_leituraVista === null){ const v = await storeGet(ukey('leituraAviso')); _leituraVista = new Set(Array.isArray(v) ? v : []); }
+  if(_leituraVista.has(id) || currentDetailId !== id) return;
+  _leituraVista.add(id); storeSet(ukey('leituraAviso'), [..._leituraVista]);
+  const host = document.getElementById('detalhe-content'); if(!host || document.getElementById('aviso-leitura')) return;
+  host.insertAdjacentHTML('afterbegin', `<div id="aviso-leitura" class="atencao-box" style="margin:0 0 14px;">📖 <strong>Antes de começar:</strong> é importante ler o edital oficial na íntegra antes de iniciar o credenciamento. Ele traz as regras, os documentos e os prazos que valem para você.<div style="margin-top:8px;"><button type="button" class="btn-ghost" style="padding:5px 14px; font-size:12.5px;" onclick="document.getElementById('aviso-leitura').remove()">Entendi</button></div></div>`);
+}
+const _ck100 = {};
+function opChecklistCompleto(oid, total, pct){
+  if(!layoutOp() || !userProfile || !total) return;
+  const prev = _ck100[oid]; _ck100[oid] = pct;
+  if(prev === undefined || pct < 100 || prev >= 100) return;
+  opModal('🎉 Documentação 100% marcada!', 'Antes de enviar, revise toda a documentação com calma: confira validade das certidões, assinaturas, nomes e datas, e releia o edital para não deixar nada de fora. Boa sorte, estamos torcendo por você!', [{ t:'Vou revisar', primario:true }]);
 }
 
 /* ================= EDITAIS EM ANDAMENTO (kanban, piloto) =================
@@ -8154,7 +8294,8 @@ async function loadUserData(){
   alertPrefs = a ? {profTexto:a.profTexto || (a.prof||[])[0] || '', uf:new Set((a.uf||[]).slice(0,ALERTA_MAX_UF)), mod:new Set(a.mod||[])} : {profTexto:'', uf:new Set(), mod:new Set()};
   alertasSincronizarServidor();   // cópia no servidor dos critérios já guardados neste aparelho (o aviso por WhatsApp usa)
   await carregarSinoVistos();
-  try{ await adEstCarregar(); }catch(e){}
+  try{ await adEstCarregar(); await andCarregar(); }catch(e){}
+  try{ opNovCarregar(); }catch(e){}
   const d = await storeGet(ukey('docChecks'));
   docChecks = d || {};
   sincronizarChecklist();
@@ -14739,6 +14880,7 @@ function mapEditalSupabase(row){
     prazoConfirmado: !!row.prazo_confirmado,
     abertura: row.abertura ? formatarDataBR(row.abertura) : null,
     publicacao: formatarDataBR(row.publicacao),
+    criadoEmISO: row.criado_em || null,
     horaPublicacao: row.hora_publicacao || '',
     indice,
     indiceLabel: indice==null ? null : (indice >= 4 ? 'Alta oportunidade' : indice >= 3 ? 'Oportunidade moderada' : 'Baixa oportunidade'),
