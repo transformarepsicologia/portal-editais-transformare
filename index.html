@@ -8071,7 +8071,7 @@ async function opAbrirAviso(idNov, idEdital){
 async function opMarcarTodosLidos(){
   _opNov.forEach(n=>n.lida = true);
   opEditaisNovos().forEach(x=>sinoVistos.add(x.o.id));
-  storeSet(ukey('sinoVistos'), [...sinoVistos]);
+  salvarSinoVistos();
   try{ await _sb.from('favoritos_novidades').update({ lida:true }).eq('lida', false); }catch(e){}
   opFeedRender(); opTabsRender(); try{ renderBell(); }catch(e){}
 }
@@ -8118,9 +8118,9 @@ async function opNaoInteresse(id){
 let _leituraVista = null;
 async function opAvisoLeitura(id){
   if(!layoutOp() || !userProfile) return;
-  if(_leituraVista === null){ const v = await storeGet(ukey('leituraAviso')); _leituraVista = new Set(Array.isArray(v) ? v : []); }
+  if(_leituraVista === null){ const v = await storeGet(ukey('leituraAviso')); _leituraVista = new Set(Array.isArray(v) ? v : []); const u = await prefUniao('leituraAviso', _leituraVista); if(u){ _leituraVista = u; storeSet(ukey('leituraAviso'), [..._leituraVista]); } }
   if(_leituraVista.has(id) || currentDetailId !== id) return;
-  _leituraVista.add(id); storeSet(ukey('leituraAviso'), [..._leituraVista]);
+  _leituraVista.add(id); storeSet(ukey('leituraAviso'), [..._leituraVista]); prefEnviar('leituraAviso', [..._leituraVista]);
   const host = document.getElementById('detalhe-content'); if(!host || document.getElementById('aviso-leitura')) return;
   host.insertAdjacentHTML('afterbegin', `<div id="aviso-leitura" class="atencao-box" style="margin:0 0 14px;">📖 <strong>Antes de começar:</strong> é importante ler o edital oficial na íntegra antes de iniciar o credenciamento. Ele traz as regras, os documentos e os prazos que valem para você.<div style="margin-top:8px;"><button type="button" class="btn-ghost" style="padding:5px 14px; font-size:12.5px;" onclick="document.getElementById('aviso-leitura').remove()">Entendi</button></div></div>`);
 }
@@ -8254,20 +8254,62 @@ function matchedAlertItems(){
 }
 // Editais que a pessoa já viu (pelo sino ou abrindo o edital): não contam mais no número vermelho.
 let sinoVistos = new Set();
+// Preferências simples iguais em todos os aparelhos (contas de teste): listas que só crescem, então vale a união
+async function prefEnviar(chave, arr){
+  try{
+    if(!layoutOp() || !_sb || !userProfile || !userProfile.id) return;
+    await _sb.from('preferencias_usuario').upsert({ user_id:userProfile.id, chave, valor:arr, atualizado_em:new Date().toISOString() }, { onConflict:'user_id,chave' });
+  }catch(e){}
+}
+async function prefUniao(chave, setLocal){
+  try{
+    if(!layoutOp() || !_sb || !userProfile || !userProfile.id) return null;
+    const { data, error } = await _sb.from('preferencias_usuario').select('valor').eq('user_id', userProfile.id).eq('chave', chave).maybeSingle();
+    if(error) return null;
+    const srv = Array.isArray(data && data.valor) ? data.valor : [];
+    const uniao = new Set([...srv, ...setLocal]);
+    if(uniao.size > srv.length) prefEnviar(chave, [...uniao]);
+    return uniao.size > setLocal.size ? uniao : null;
+  }catch(e){ return null; }
+}
+function salvarSinoVistos(){ storeSet(ukey('sinoVistos'), [...sinoVistos]); prefEnviar('sinoVistos', [...sinoVistos]); }
 async function carregarSinoVistos(){
   const v = await storeGet(ukey('sinoVistos'));
   sinoVistos = new Set(Array.isArray(v) ? v : []);
+  const u = await prefUniao('sinoVistos', sinoVistos);
+  if(u){ sinoVistos = u; storeSet(ukey('sinoVistos'), [...sinoVistos]); }
 }
+// Ao voltar para o site (ou trocar de aparelho), puxa de novo tudo o que a pessoa organizou
+let _sincTudoEm = 0;
+async function atualizarEntreAparelhos(){
+  try{
+    if(!layoutOp() || !_sb || !userProfile || Date.now() - _sincTudoEm < 20000) return;
+    _sincTudoEm = Date.now();
+    await favoritosSincronizar(true);
+    await adEstCarregar(); await andCarregar();
+    await carregarSinoVistos();
+    try{ await sincronizarChecklist(); }catch(e){}
+    await opNovCarregar();
+    const ativa = id => { const el = document.getElementById(id); return el && el.classList.contains('active'); };
+    try{ opTabsRender(); }catch(e){}
+    try{ if(ativa('view-aderentes')) aderentesViewRender(); }catch(e){}
+    try{ if(ativa('view-andamento')) andRender(); }catch(e){}
+    try{ if(ativa('view-favoritos')) renderFavoritos(); }catch(e){}
+    try{ renderBell(); }catch(e){}
+  }catch(e){}
+}
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') atualizarEntreAparelhos(); });
+window.addEventListener('focus', () => atualizarEntreAparelhos());
 function marcarVistoSino(id){
   if(sinoVistos.has(id)) return;
   sinoVistos.add(id);
-  storeSet(ukey('sinoVistos'), [...sinoVistos]);
+  salvarSinoVistos();
   renderBell();
 }
 function marcarTodosVistosSino(ev){
   if(ev) ev.stopPropagation();
   matchedAlertItems().forEach(o=>sinoVistos.add(o.id));
-  storeSet(ukey('sinoVistos'), [...sinoVistos]);
+  salvarSinoVistos();
   renderBell();
 }
 function alertasAtalhoTexto(){
