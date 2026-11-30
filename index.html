@@ -4544,6 +4544,7 @@ try{
   else if(_qt === '0') localStorage.removeItem('radar_aparelho_teste');
 }catch(e){}
 function registrarAtividade(qtdFavoritos){
+  try{ if(qtdFavoritos != null && layoutOp()){ const em = Date.now(); storeSet(ukey('favoritosEm'), em); favoritosEnviar(em); } }catch(e){}
   try{
     if(!_sb || !userProfile || adminAuthed) return;
     if(ehTeste() && userProfile.plano !== 'essencial') return;   // teste do plano Pró precisa gravar os favoritos para o aviso de novidades
@@ -8310,25 +8311,48 @@ function novoSalt(){
 }
 function hashSenhaUsuario(salt, senha){ return sha256('u:' + salt + ':' + senha); }
 
-// Favoritos iguais em todos os aparelhos (contas de teste): o servidor guarda a lista e vale sobre a cópia local
+// Favoritos iguais em todos os aparelhos (contas de teste): vale a alteração mais recente, guardada no servidor
 let _favSyncEm = 0;
+async function favoritosEnviar(em){
+  try{
+    if(!layoutOp() || !_sb || !userProfile) return;
+    const ids = [...favoritos].map(Number).filter(Number.isFinite);
+    await _sb.rpc('salvar_favoritos', { p_ids: ids, p_em: new Date(em).toISOString() });
+  }catch(e){}
+}
 async function favoritosSincronizar(forcar){
   try{
-    if(!layoutOp() || !_sb || !userProfile || adminAuthed) return false;
+    if(!layoutOp() || !_sb || !userProfile) return false;
     if(!forcar && Date.now() - _favSyncEm < 20000) return false;
     _favSyncEm = Date.now();
     const { data, error } = await _sb.rpc('meus_favoritos');
-    if(error || !Array.isArray(data)) return false;
-    const novo = new Set(data.map(Number).filter(Number.isFinite));
-    const igual = novo.size === favoritos.size && [...novo].every(x=>favoritos.has(x));
-    if(igual) return false;
-    favoritos = novo;
-    await storeSet(ukey('favoritos'), [...favoritos]);
-    try{ opTabsRender(); }catch(e){}
-    try{ if(document.getElementById('view-aderentes').classList.contains('active')) aderentesViewRender(); }catch(e){}
-    try{ if(document.getElementById('view-favoritos') && document.getElementById('view-favoritos').classList.contains('active') && typeof renderFavoritos==='function') renderFavoritos(); }catch(e){}
-    try{ if(typeof updateNavCta==='function') updateNavCta(); }catch(e){}
-    return true;
+    if(error) return false;
+    const srvIds = data && Array.isArray(data.ids) ? data.ids.map(Number).filter(Number.isFinite) : [];
+    const srvEm = data && data.em ? Date.parse(data.em) : 0;
+    let locEm = Number(await storeGet(ukey('favoritosEm'))) || 0;
+    let novo = null;
+    if(srvEm && srvEm > locEm){ novo = new Set(srvIds); }
+    else if(!srvEm && !locEm && srvIds.length){ novo = new Set([...srvIds, ...favoritos]); }
+    else if(!srvEm && locEm === 0 && !srvIds.length && !favoritos.size){ return false; }
+    if(novo){
+      const igual = novo.size === favoritos.size && [...novo].every(x=>favoritos.has(x));
+      locEm = srvEm || Date.now();
+      await storeSet(ukey('favoritosEm'), locEm);
+      if(!srvEm){ favoritos = novo; await storeSet(ukey('favoritos'), [...favoritos]); favoritosEnviar(locEm); }
+      if(igual) return false;
+      favoritos = novo;
+      await storeSet(ukey('favoritos'), [...favoritos]);
+      try{ opTabsRender(); }catch(e){}
+      try{ if(document.getElementById('view-aderentes').classList.contains('active')) aderentesViewRender(); }catch(e){}
+      try{ if(document.getElementById('view-favoritos').classList.contains('active')) renderFavoritos(); }catch(e){}
+      try{ updateNavCta(); }catch(e){}
+      return true;
+    }
+    if(locEm > srvEm || (!srvEm && favoritos.size)){
+      if(!locEm){ locEm = Date.now(); await storeSet(ukey('favoritosEm'), locEm); }
+      favoritosEnviar(locEm);
+    }
+    return false;
   }catch(e){ return false; }
 }
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') favoritosSincronizar(); });
