@@ -440,6 +440,9 @@ html[data-theme="light"] .how-head .how-intro{color:var(--ink-muted);}
 .filter-panel{
   background:var(--bg-card); border:1px solid var(--border); border-radius:12px; padding:18px 20px; margin-bottom:22px;
 }
+.op-tabs{display:flex; gap:6px; overflow-x:auto; padding:2px 2px 12px; margin:-4px 0 6px;}
+.op-tabs:empty{display:none;}
+.op-tabs button{flex:0 0 auto; padding:7px 14px; font-size:13px; border-radius:999px;}
 .alerta-sec>summary{cursor:pointer; font-family:var(--font-display,inherit); font-weight:700; font-size:16px; color:var(--teal); list-style:none; display:flex; justify-content:space-between; align-items:center; gap:10px;}
 .alerta-sec>summary::-webkit-details-marker{display:none;}
 .alerta-sec>summary::after{content:'▾'; transition:transform .2s; color:var(--ink-muted);}
@@ -1652,6 +1655,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
 <section class="view" id="view-favoritos">
   <button class="back-link" onclick="nav('minha-conta')">← Voltar à minha conta</button>
   <div class="page-head"><span class="eyebrow">Sua seleção</span><h2>Favoritos</h2><p>Reúna os editais e credenciamentos que despertaram seu interesse e volte a eles sempre que quiser.</p></div>
+  <div class="op-tabs" data-op-tabs></div>
   <div class="gate-cadastro center-empty" style="display:none;">
     <h3>Entre para salvar seus favoritos</h3>
     <p>Crie sua conta gratuita para favoritar editais e acompanhar os que mais interessam a você.</p>
@@ -1679,15 +1683,28 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
 <section class="view" id="view-andamento">
   <button class="back-link" onclick="nav('minha-conta')">← Voltar à minha conta</button>
   <div class="page-head"><span class="eyebrow">Piloto</span><h2>Meus editais em andamento</h2><p>Acompanhe cada edital da primeira conversa até o credenciamento.</p></div>
+  <div class="op-tabs" data-op-tabs></div>
   <div id="and-resumo" class="caption" style="margin:-6px 0 10px;"></div>
   <div id="and-etapas" style="display:flex; gap:6px; overflow-x:auto; padding:2px 2px 10px;"></div>
   <div id="and-cards"></div>
+</section>
+
+<!-- ===================== ADERENTES (aba de Minhas oportunidades) ===================== -->
+<section class="view" id="view-aderentes">
+  <button class="back-link" onclick="nav('minha-conta')">← Voltar à minha conta</button>
+  <div class="page-head"><span class="eyebrow">Piloto</span><h2>Editais aderentes</h2><p>Os editais que mais combinam com o seu perfil.</p></div>
+  <div class="op-tabs" data-op-tabs></div>
+  <p class="section-sub" style="margin-bottom:16px;">Mostra o quanto cada edital combina com o seu perfil. Abaixo de cada edital você vê os pontos positivos e o que verificar para chegar à nota máxima. <span id="conta-aderentes-mais"></span></p>
+  <div id="conta-aderentes-aviso"></div>
+  <div id="conta-aderentes-chips" style="display:none; gap:8px; flex-wrap:wrap; margin:0 0 12px;"></div>
+  <div class="op-grid" id="conta-aderentes"></div>
 </section>
 
 <!-- ===================== ALERTAS ===================== -->
 <section class="view" id="view-alertas">
   <button class="back-link" onclick="nav('minha-conta')">← Voltar à minha conta</button>
   <div class="page-head"><span class="eyebrow">Personalização</span><h2>Meus alertas</h2><p>Escolha seus critérios e acompanhe novas oportunidades compatíveis.</p></div>
+  <div class="op-tabs" data-op-tabs></div>
   <div id="aviso-plano-radar"></div>
   <div class="gate-cadastro center-empty" style="display:none;">
     <h3>Entre para criar seus alertas</h3>
@@ -3932,7 +3949,7 @@ function nav(view){
   if(typeof atualizarPromos==='function') atualizarPromos();
   if(typeof radarGira==='function') radarGira();
   if(view === 'admin' && !adminAuthed) view = 'admin-login';
-  if((view === 'perfil' || view === 'pregoes' || view === 'certidoes') && !userProfile) view = 'login';
+  if((view === 'perfil' || view === 'pregoes' || view === 'certidoes' || view === 'aderentes') && !userProfile) view = 'login';
   if((view === 'login' || view === 'cadastro') && userProfile) view = 'minha-conta';
   if(view === 'perfil' || view === 'pregoes'){ abrirCadastroAqui(); return; }   // edita sem sair da página
   if(view === 'comparar' && !ehPro()){ toast('Comparar editais é um recurso do Plano Pro.'); view = 'planos'; }
@@ -3941,7 +3958,7 @@ function nav(view){
   // ela só perde o filtro se clicar em "Limpar filtros" de propósito.
 
   if(view === 'detalhe' && typeof currentView !== 'undefined' && currentView !== 'detalhe'){
-    const ROT = {'minha-conta':'minha conta','favoritos':'favoritos','alertas':'alertas','andamento':'andamento','comparar':'comparação','home':'início','admin':'ADM'};
+    const ROT = {'minha-conta':'minha conta','favoritos':'favoritos','alertas':'alertas','andamento':'andamento','aderentes':'aderentes','comparar':'comparação','home':'início','admin':'ADM'};
     detalheOrigem = ROT[currentView] ? {view: currentView, y: window.scrollY} : {view:'editais', y:null};
     const bv = document.getElementById('detalhe-voltar');
     if(bv) bv.textContent = '← Voltar ' + (detalheOrigem.view === 'editais' ? 'aos editais' : detalheOrigem.view === 'minha-conta' ? 'à minha conta' : detalheOrigem.view === 'home' ? 'ao início' : detalheOrigem.view === 'andamento' ? 'aos editais em andamento' : detalheOrigem.view === 'comparar' ? 'à comparação' : detalheOrigem.view === 'admin' ? 'ao ADM' : 'aos ' + ROT[detalheOrigem.view]);
@@ -3961,6 +3978,8 @@ function nav(view){
   if(view === 'favoritos') renderFavoritos();
   if(view === 'alertas') renderAlertas();
   if(view === 'andamento') andRender();
+  if(view === 'aderentes') aderentesViewRender();
+  if(['alertas','aderentes','favoritos','andamento'].includes(view)) opTabsRender(view);
   if(view === 'admin'){ renderAdmin(); avisarSugestoesProfissao(); avisarFeedbacks(); carregarLeadsAdmin(); carregarMotivosPadrao(); carregarStatusFontes().then(()=>{ renderCaixaEntrada(); renderDiarioOficial(); }); adminTab(adminTabAtual||'hoje'); carregarContagensHoje(); renderUsuariosAdmin(); renderFeedbacksAdmin(); renderSugestoesProfissaoAdmin(); renderSolicitacoesIndiceAdmin(); }
   if(view === 'minha-conta'){ renderMinhaConta(); atualizarStatusPedidoPlano(); carregarMinhaAssinatura(); carregarAvisoProEncerrado(); }
   if(view === 'sobre') renderMapaEditais();
@@ -5520,7 +5539,7 @@ function renderMinhaConta(){
           <div class="indicator-card"><div class="num">${ehPro() ? (melhorAderencia !== null ? melhorAderencia + '%' : '—') : ICONE_CADEADO}</div><div class="label">Maior aderência ao seu perfil${ehPro() ? '' : ' — Plano Pro'}</div></div>
         </div>
 
-        ${(ehPro() || todasAderencias.some(x=>x.o.ehPregao)) ? `<div class="section-title" style="font-size:17px; margin-top:32px;">Editais com alta aderência (70% ou mais)</div>
+        ${!layoutOp() && (ehPro() || todasAderencias.some(x=>x.o.ehPregao)) ? `<div class="section-title" style="font-size:17px; margin-top:32px;">Editais com alta aderência (70% ou mais)</div>
         <p class="section-sub" style="margin-bottom:16px;">Mostra o quanto cada edital combina com o seu perfil. Abaixo de cada edital você vê os pontos positivos e o que verificar para chegar à nota máxima. <span id="conta-aderentes-mais"></span></p>
         <div id="conta-aderentes-aviso"></div>
         <div id="conta-aderentes-chips" style="display:none; gap:8px; flex-wrap:wrap; margin:0 0 12px;"></div>
@@ -5536,6 +5555,13 @@ function renderMinhaConta(){
       </div>
     </div>
   `;
+  if(layoutOp()){   // atalhos enxutos: Minhas oportunidades + cadastro + certidões
+    const nav_ = el.querySelector('.conta-atalhos');
+    if(nav_){
+      nav_.querySelectorAll('button').forEach(b=>{ const oc = b.getAttribute('onclick') || ''; if(/nav\('(alertas|andamento|favoritos)'\)/.test(oc)) b.remove(); });
+      nav_.insertAdjacentHTML('afterbegin', `<button type="button" class="conta-atalho" onclick="nav('alertas')"><span class="ca-ico" aria-hidden="true">🎯</span><span class="ca-txt"><strong>Minhas oportunidades</strong><small id="atalho-op-txt">${opAtalhoTexto()}</small></span><span class="ca-seta" aria-hidden="true">›</span></button>`);
+    }
+  }
   // Perfil enxuto: só o que está preenchido + barra de progresso (o resto vira "Completar perfil")
   (function(){
     const card = el.querySelector('.profile-card'); if(!card) return;
@@ -5635,6 +5661,7 @@ function contaAderentesRender(){
   }
   const lista = altas.filter(x=> _contaAdTipo === 'pregao' ? x.o.ehPregao : (_contaAdTipo === 'cred' ? !x.o.ehPregao : true))
     .sort((a,b)=> (b.ad.pct - a.ad.pct) || ((b.o.ehPregao?1:0) - (a.o.ehPregao?1:0)));
+  try{ opTabsRender(); }catch(e){}
   adBox.innerHTML = '';
   const mais = document.getElementById('conta-aderentes-mais'); if(mais) mais.textContent = '';
   if(lista.length === 0){
@@ -7914,6 +7941,55 @@ async function clearAlertPrefs(){
   toast('Critérios de alerta limpos');
 }
 
+/* ================= MINHAS OPORTUNIDADES (abas: Novos, Aderentes, Favoritos, Em andamento) — piloto ================= */
+function layoutOp(){ return !!((typeof userProfile !== 'undefined' && userProfile && userProfile.teste) || adminAuthed); }
+let _opAtiva = 'alertas';
+function aderentesCalc(){
+  const u = userProfile; if(!u) return [];
+  return oportunidades.filter(o=>situacaoExibida(o) !== 'Encerrado')
+    .map(o=>({ o, ad: calcularAderencia(o, u) }))
+    .filter(x=>x.ad.pct !== null && x.ad.pct > 0)
+    .sort((a,b)=>b.ad.pct - a.ad.pct || (b.o.indice||0) - (a.o.indice||0));
+}
+function aderentesViewRender(){
+  if(!userProfile) return;
+  const aviso = document.getElementById('conta-aderentes-aviso');
+  const info = perfilCompletude(userProfile);
+  if(aviso && info.pct < 100) aviso.innerHTML = `<div class="atencao-box" style="margin:0 0 14px;">⚠ <strong>Seu perfil está ${info.pct}% preenchido.</strong> Faltam: ${esc(info.faltam.join(', '))}. <a href="#" style="color:var(--teal); cursor:pointer; font-weight:600;" onclick="nav('perfil'); return false;">Completar meu perfil</a></div>`;
+  else if(aviso) aviso.innerHTML = '';
+  _contaAd = aderentesCalc();
+  contaAderentesRender();
+}
+function opContagens(){
+  const c = { alertas:0, aderentes:0, favoritos:0, andamento:0 };
+  try{ c.alertas = matchedAlertItems().filter(o=>!sinoVistos.has(o.id)).length; }catch(e){}
+  try{
+    if(!_contaAd.length) _contaAd = aderentesCalc();
+    const pro = ehPro();
+    c.aderentes = _contaAd.filter(x=>x.ad.pct >= 70 && (pro || x.o.ehPregao) && !_adEst[String(x.o.id)]).length;
+  }catch(e){}
+  try{ c.favoritos = oportunidades.filter(o=>favoritos.has(o.id) && visivelAoCliente(o)).length; }catch(e){}
+  try{ c.andamento = andItens().filter(x=>x.e !== 'arq' && x.e !== 'cred').length; }catch(e){}
+  return c;
+}
+function opAtalhoTexto(){
+  const c = opContagens();
+  return c.alertas > 0 ? '<span style="color:var(--amber); font-weight:700;">● ' + c.alertas + (c.alertas === 1 ? ' edital novo para ver' : ' editais novos para ver') + '</span>' : 'Novos, aderentes, favoritos e em andamento';
+}
+function opTabsRender(ativa){
+  if(ativa) _opAtiva = ativa;
+  const hosts = document.querySelectorAll('[data-op-tabs]'); if(!hosts.length) return;
+  if(!layoutOp() || !userProfile){ hosts.forEach(h=>h.innerHTML = ''); return; }
+  const c = opContagens();
+  const abas = [['alertas','Novos'], ['aderentes','Aderentes'], ['favoritos','Favoritos'], ['andamento','Em andamento']];
+  const html = abas.map(([v, t])=>{
+    const on = v === _opAtiva, n = c[v];
+    const alerta = v === 'alertas' && n > 0;
+    return `<button type="button" class="btn-ghost" onclick="nav('${v}')" style="${on ? 'border-color:var(--teal); color:var(--teal); font-weight:700;' : ''}">${t} <span style="${alerta ? 'color:var(--amber); font-weight:700;' : 'opacity:.75;'}">${n}</span></button>`;
+  }).join('');
+  hosts.forEach(h=>h.innerHTML = html);
+}
+
 /* ================= EDITAIS EM ANDAMENTO (kanban, piloto) =================
    Etapas: int (interesse) > doc (reunindo documentos) > pronto (documentação pronta) > insc (inscrito) > aguarda (aguardando resultado) > cred (credenciado) > arq (arquivado).
    Tudo manual: o edital só entra no quadro quando a pessoa o adiciona (no próprio edital) e muda de etapa pelo seletor. */
@@ -7976,6 +8052,7 @@ async function andRender(){
   const itens = andItens(), cont = {};
   itens.forEach(x=>cont[x.e] = (cont[x.e] || 0) + 1);
   if(!_andAtual || !AND_ETAPAS.some(s=>s.k === _andAtual)) _andAtual = (AND_ETAPAS.find(s=>cont[s.k]) || AND_ETAPAS[1]).k;
+  try{ opTabsRender(); }catch(e){}
   document.getElementById('and-resumo').textContent = itens.filter(x=>x.e !== 'arq' && x.e !== 'cred').length + ' em andamento';
   et.innerHTML = AND_ETAPAS.map(s=>{
     const on = s.k === _andAtual;
@@ -8035,6 +8112,7 @@ function alertasAtalhoTexto(){
   return n > 0 ? '<span style="color:var(--amber); font-weight:700;">● ' + n + (n === 1 ? ' edital novo para ver' : ' editais novos para ver') + '</span>' : 'Nenhum edital novo por enquanto';
 }
 function renderBell(){
+  try{ opTabsRender(); const ao = document.getElementById('atalho-op-txt'); if(ao) ao.innerHTML = opAtalhoTexto(); }catch(e){}
   const items = matchedAlertItems();
   const novos = items.filter(o=>!sinoVistos.has(o.id));
   const atalho = document.getElementById('atalho-alertas-txt'); if(atalho) atalho.innerHTML = alertasAtalhoTexto();
@@ -13166,7 +13244,7 @@ function pregoesUsuarioRender(){
   const nAb = _pgFiltrar(_pgDados).length;
   box.innerHTML = `<button type="button" class="btn-primary" style="width:100%; margin-bottom:12px;" onclick="pregoesVerNaLista()">Ver meus pregões aderentes em Minha conta</button>` + '' + '<details class="panel" style="margin-top:12px;"><summary style="cursor:pointer; font-weight:700;">Ver lista por status (novo, interesse, descartado)</summary><div style="margin-top:10px;">' + _pgChips(_pgDados, 'pregoesUsuarioFiltro') + (lista.length ? lista.map(x => _pgCard(x, false)).join('') : '<div class="empty-state">Nenhum pregão nesta lista por enquanto. A busca no PNCP roda todos os dias e novos pregões aparecem aqui.</div>') + '</div></details>';
 }
-function pregoesVerNaLista(){ _contaAdTipo = 'pregao'; nav('minha-conta'); setTimeout(()=>{ const el = document.getElementById('conta-aderentes-chips') || document.getElementById('conta-aderentes'); if(el) el.scrollIntoView({behavior:'smooth', block:'start'}); }, 250); }
+function pregoesVerNaLista(){ _contaAdTipo = 'pregao'; nav(layoutOp() ? 'aderentes' : 'minha-conta'); setTimeout(()=>{ const el = document.getElementById('conta-aderentes-chips') || document.getElementById('conta-aderentes'); if(el) el.scrollIntoView({behavior:'smooth', block:'start'}); }, 250); }
 async function pgFavoritarInteresse(idPregao){
   const oid = 1200000 + idPregao;
   if(favoritos.has(oid)) return;
