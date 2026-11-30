@@ -8369,6 +8369,21 @@ async function carregarSinoVistos(){
   if(u){ sinoVistos = u; storeSet(ukey('sinoVistos'), [...sinoVistos]); }
 }
 // Ao voltar para o site (ou trocar de aparelho), puxa de novo tudo o que a pessoa organizou
+// Plano mudou no ADM (cortesia, Pró, volta ao Gratuito) enquanto a pessoa está com o site aberto: relê o plano ao voltar para a página
+let _planoChecadoEm = 0;
+async function planoAtualizar(){
+  try{
+    if(!_sb || !userProfile || !userProfile.id || adminAuthed || Date.now() - _planoChecadoEm < 20000) return;
+    _planoChecadoEm = Date.now();
+    const { data, error } = await _sb.from('usuarios_perfil').select('plano').eq('id', userProfile.id).maybeSingle();
+    if(error || !data || !data.plano || data.plano === userProfile.plano) return;
+    userProfile.plano = data.plano;
+    toast('Seu plano foi atualizado. Carregando os recursos…');
+    setTimeout(()=>location.reload(), 1200);
+  }catch(e){}
+}
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') planoAtualizar(); });
+window.addEventListener('focus', () => planoAtualizar());
 let _sincTudoEm = 0;
 async function atualizarEntreAparelhos(){
   try{
