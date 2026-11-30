@@ -4627,7 +4627,7 @@ async function carregarNovidadesFavoritos(){
   const box = document.getElementById('fav-novidades'); if(!box) return;
   box.style.display = 'none'; box.innerHTML = '';
   if(layoutOp()) return;   // no novo layout os avisos ficam na aba Novos
-  if(!(userProfile && userProfile.teste && userProfile.plano === 'essencial')) return;
+  if(!(userProfile && userProfile.plano === 'essencial')) return;
   let dados = [];
   try{
     const r = await _sb.from('favoritos_novidades').select('id,edital_id,texto,criado_em,lida').order('criado_em', { ascending: false }).limit(60);
@@ -5568,7 +5568,7 @@ function renderMinhaConta(){
         <span class="ca-txt"><strong>Meus Alertas</strong><small id="atalho-alertas-txt">${alertasAtalhoTexto()}</small></span>
         <span class="ca-seta" aria-hidden="true">›</span>
       </button>
-      ${(userProfile && userProfile.teste) || adminAuthed ? `<button type="button" class="conta-atalho" onclick="nav('andamento')">
+      ${layoutOp() ? `<button type="button" class="conta-atalho" onclick="nav('andamento')">
         <span class="ca-ico" aria-hidden="true">📋</span>
         <span class="ca-txt"><strong>Editais em andamento</strong><small>${andResumoAtalho()}</small></span>
         <span class="ca-seta" aria-hidden="true">›</span>
@@ -5725,7 +5725,7 @@ function detalheInteresseRender(){
   if(!box){ box = document.createElement('div'); box.id = 'detalhe-interesse'; const ult = host.lastElementChild; if(ult) host.insertBefore(box, ult); else host.appendChild(box); }   // fim da página, antes do "Voltar ao topo"
   const est = _adEst[String(id)];
   const b = (v, t, cor) => `<button type="button" class="btn-ghost" style="flex:1 1 0; padding:7px 10px; font-size:12.5px; ${est === v ? 'border-color:' + cor + '; color:' + cor + '; font-weight:700;' : 'color:var(--ink-muted);'}" onclick="interesseMarcar(${id}, '${v}')">${t}</button>`;
-  const acomp = ((userProfile && userProfile.teste) || adminAuthed) ? `<div style="display:flex; align-items:center; gap:8px; margin-bottom:12px;"><span class="caption" style="margin:0;">Acompanhar em andamento:</span><select style="width:auto; font-size:12.5px;" onchange="andAdicionar(${id}, this.value)"><option value="">${_andEst[String(id)] ? 'Etapa: ' + (AND_ETAPAS.find(x=>x.k===_andEst[String(id)])||{n:''}).n : 'Adicionar ao quadro…'}</option>${AND_ETAPAS.filter(x=>x.k!==_andEst[String(id)]).map(x=>`<option value="${x.k}">${x.n}</option>`).join('')}${_andEst[String(id)] ? '<option value="__rm">Remover do quadro</option>' : ''}</select></div>` : '';
+  const acomp = layoutOp() ? `<div style="display:flex; align-items:center; gap:8px; margin-bottom:12px;"><span class="caption" style="margin:0;">Acompanhar em andamento:</span><select style="width:auto; font-size:12.5px;" onchange="andAdicionar(${id}, this.value)"><option value="">${_andEst[String(id)] ? 'Etapa: ' + (AND_ETAPAS.find(x=>x.k===_andEst[String(id)])||{n:''}).n : 'Adicionar ao quadro…'}</option>${AND_ETAPAS.filter(x=>x.k!==_andEst[String(id)]).map(x=>`<option value="${x.k}">${x.n}</option>`).join('')}${_andEst[String(id)] ? '<option value="__rm">Remover do quadro</option>' : ''}</select></div>` : '';
   box.innerHTML = `<div style="margin:22px 0 8px; padding-top:14px; border-top:1px solid var(--border-soft);">${acomp}<div class="caption" style="margin:0 0 8px;">Faz sentido para você?</div><div style="display:flex; gap:8px;">${b('i', '👍 Tenho interesse', 'var(--teal)')}${b('x', '👎 Não tenho interesse', 'var(--coral)')}</div></div><div class="caption" style="font-size:11px;">Ao marcar, o edital sai das suas listas de alertas e de aderentes${est ? '. Toque de novo no botão marcado para desfazer' : ''}.</div>`;
 }
 
@@ -8052,7 +8052,7 @@ async function clearAlertPrefs(){
 }
 
 /* ================= MINHAS OPORTUNIDADES (abas: Novos, Aderentes, Favoritos, Em andamento) — piloto ================= */
-function layoutOp(){ return !!((typeof userProfile !== 'undefined' && userProfile && userProfile.teste) || adminAuthed); }
+function layoutOp(){ return !!((typeof userProfile !== 'undefined' && userProfile && (userProfile.teste || userProfile.plano === 'essencial')) || adminAuthed); }   // Plano Pro (e contas de teste/ADM): Minhas oportunidades, andamento, sincronização entre aparelhos
 let _opAtiva = 'alertas';
 function aderentesCalc(){
   const u = userProfile; if(!u) return [];
