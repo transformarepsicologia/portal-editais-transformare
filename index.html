@@ -8310,9 +8310,33 @@ function novoSalt(){
 }
 function hashSenhaUsuario(salt, senha){ return sha256('u:' + salt + ':' + senha); }
 
+// Favoritos iguais em todos os aparelhos (contas de teste): o servidor guarda a lista e vale sobre a cópia local
+let _favSyncEm = 0;
+async function favoritosSincronizar(forcar){
+  try{
+    if(!layoutOp() || !_sb || !userProfile || adminAuthed) return false;
+    if(!forcar && Date.now() - _favSyncEm < 20000) return false;
+    _favSyncEm = Date.now();
+    const { data, error } = await _sb.rpc('meus_favoritos');
+    if(error || !Array.isArray(data)) return false;
+    const novo = new Set(data.map(Number).filter(Number.isFinite));
+    const igual = novo.size === favoritos.size && [...novo].every(x=>favoritos.has(x));
+    if(igual) return false;
+    favoritos = novo;
+    await storeSet(ukey('favoritos'), [...favoritos]);
+    try{ opTabsRender(); }catch(e){}
+    try{ if(document.getElementById('view-aderentes').classList.contains('active')) aderentesViewRender(); }catch(e){}
+    try{ if(document.getElementById('view-favoritos') && document.getElementById('view-favoritos').classList.contains('active') && typeof renderFavoritos==='function') renderFavoritos(); }catch(e){}
+    try{ if(typeof updateNavCta==='function') updateNavCta(); }catch(e){}
+    return true;
+  }catch(e){ return false; }
+}
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') favoritosSincronizar(); });
+window.addEventListener('focus', () => favoritosSincronizar());
 async function loadUserData(){
   const f = await storeGet(ukey('favoritos'));
   favoritos = new Set(f || []);
+  favoritosSincronizar(true);
   const a = await storeGet(ukey('alertPrefs'));
   alertPrefs = a ? {profTexto:a.profTexto || (a.prof||[])[0] || '', uf:new Set((a.uf||[]).slice(0,ALERTA_MAX_UF)), mod:new Set(a.mod||[])} : {profTexto:'', uf:new Set(), mod:new Set()};
   alertasSincronizarServidor();   // cópia no servidor dos critérios já guardados neste aparelho (o aviso por WhatsApp usa)
