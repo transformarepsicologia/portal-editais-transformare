@@ -3919,16 +3919,43 @@ function irAoCadastro(oid, chave){
     if(alvo){ alvo.scrollIntoView({behavior:'smooth', block:'center'}); if(chave){ alvo.style.transition='box-shadow .3s'; alvo.style.boxShadow='0 0 0 2px var(--teal)'; setTimeout(()=>{ alvo.style.boxShadow=''; }, 2500); } }
   }, 250);
 }
-function abrirMinhasCertidoes(oid){
+let _certPick = null;
+function abrirMinhasCertidoes(oid, i){
   if(!userProfile){ toast('Entre na sua conta de usuário para ver suas certidões.'); nav('login'); return; }
-  const arq = (userProfile.documentosRaw || {}).certidoesArq || {};
-  const chaves = CERT_COM_ANEXO.slice().concat(Object.keys(arq).filter(k=>k.indexOf('x_') === 0 && arq[k].cadastro));
-  document.getElementById('certs-modal-lista').innerHTML = chaves.map(k=>{
-    const nome = CERT_ROTULOS[k] || (arq[k] && arq[k].rotulo) || 'Documento';
-    return '<div class="cert-card" style="margin-bottom:8px;"><span class="cert-titulo">' + esc(nome) + '</span><div style="margin-top:4px;"><span class="cert-ck" data-chave="' + k + '">' + certCkInner(k) + '</span></div></div>';
+  const raw = userProfile.documentosRaw || {};
+  const arq = raw.certidoesArq || {}, ex = raw.docsExtras || {};
+  const chaves = CERT_COM_ANEXO.slice().concat(Object.keys(ex), Object.keys(arq).filter(k=>k.indexOf('x_') === 0 && arq[k].cadastro && !ex[k]));
+  const { o, texto } = (i != null) ? _textoItem(oid, i) : { o:null, texto:null };
+  _certPick = (o && texto != null) ? { oid, i } : null;
+  const ligada = _certPick ? docPessoal(o, texto).certChave : null;
+  const dica = _certPick ? '<div style="font-size:12.5px; margin-bottom:10px;">Escolha o documento que vale para o item <strong>' + esc(docPessoal(o, texto).nome || texto) + '</strong>. Ele passa a aparecer anexado neste item, sem enviar de novo.</div>' : '';
+  document.getElementById('certs-modal-lista').innerHTML = dica + chaves.map(k=>{
+    const nome = certNomeDe(k, CERT_ROTULOS[k] || (ex[k] && ex[k].rotulo) || (arq[k] && arq[k].rotulo) || 'Documento');
+    const usar = (_certPick && arq[k]) ? (ligada === k
+      ? '<span style="font-size:12.5px; color:var(--teal); font-weight:600;">✔ Em uso neste item</span> <button type="button" class="btn-ghost" style="padding:3px 10px; font-size:12px;" onclick="desvincularCertDoItem()">Desvincular</button>'
+      : '<button type="button" class="btn-ghost" style="padding:4px 12px; font-size:12.5px; border-color:var(--teal); color:var(--teal);" onclick="usarCertNoItem(\'' + k + '\')">⬇ Usar neste item</button>') : '';
+    return '<div class="cert-card" style="margin-bottom:8px;"><span class="cert-titulo">' + esc(nome) + '</span>' + (usar ? '<div style="margin-top:6px;">' + usar + '</div>' : '') + '<div style="margin-top:4px;"><span class="cert-ck" data-chave="' + k + '">' + certCkInner(k) + '</span></div></div>';
   }).join('');
   document.getElementById('certs-modal-cadastro').onclick = ()=>{ closeModal('certs-modal'); irAoCadastro(oid); };
   openModal('certs-modal');
+}
+async function usarCertNoItem(chave){
+  if(!_certPick) return;
+  const { oid, i } = _certPick; const { o, texto } = _textoItem(oid, i); if(!o || texto == null) return;
+  if(!certArqInfo(chave)){ toast('Esse documento ainda não tem arquivo anexado.'); return; }
+  if(!(await gravarPessoal(oid, texto, { certChave: chave }))) return;
+  closeModal('certs-modal'); _certPick = null;
+  docRefresh(oid, i);
+  try{ heroCheck && typeof heroCheck === 'function' && heroCheck(oid); }catch(e){}
+  toast('Documento ligado a este item.');
+}
+async function desvincularCertDoItem(oid, i){
+  if(oid == null && _certPick){ oid = _certPick.oid; i = _certPick.i; }
+  const { o, texto } = _textoItem(oid, i); if(!o || texto == null) return;
+  if(!(await gravarPessoal(oid, texto, { certChave: null }))) return;
+  closeModal('certs-modal'); _certPick = null;
+  docRefresh(oid, i);
+  toast('Documento desvinculado deste item. O arquivo continua no seu cadastro.');
 }
 function irAoCadastroDoc(oid, i){
   const o = oportunidades.find(x=>x.id === oid); if(!o) return;
@@ -5071,6 +5098,7 @@ function certTemData(chave){ return CERT_COM_DATA.indexOf(chave) >= 0 || String(
 function docPessoal(o, texto){ const m = userProfile && ((userProfile.documentosRaw || {}).docsPessoais || {})[o && o.id]; return (m && m[_chaveDoc(texto)]) || {}; }
 const CERT_ROTULO_TMP = {};
 function chaveCertidaoDoItem(texto, o){
+  if(userProfile && o){ const pc = docPessoal(o, texto).certChave; if(pc && certArqInfo(pc)) return pc; }
   const t = String(texto||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
   if(/conselho/.test(t) && /certidao/.test(t)) return 'conselho';
   if(/municip/.test(t) && /(certidao|debito|tribut)/.test(t)) return 'municipal';
@@ -6894,7 +6922,9 @@ function linkEmitirDocHTML(texto, o, i){
       const ent = `<input type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" style="display:none;" onclick="event.stopPropagation()" onchange="event.stopPropagation(); anexarCertidao('${chaveAnexo}', this)">`;
       itens += `<button type="button" class="doc-edit-link" title="Abre o arquivo salvo em Minha conta" onclick="event.stopPropagation(); verCertidao('${chaveAnexo}')">📎 Ver ${livre ? 'meu documento' : 'minha certidão'}</button>`
              + `<label class="doc-edit-link" style="cursor:pointer;" onclick="event.stopPropagation()">🔄 Trocar anexo${ent}</label>`
-             + `<button type="button" class="doc-edit-link" onclick="event.stopPropagation(); removerCertidao('${chaveAnexo}')">✕ Remover anexo</button>`;
+             + (pes.certChave && pes.certChave === chaveAnexo
+                 ? btp('Desligar este item do documento do cadastro (o arquivo continua salvo)', 'desvincularCertDoItem', '↩ Desvincular do item')
+                 : `<button type="button" class="doc-edit-link" onclick="event.stopPropagation(); removerCertidao('${chaveAnexo}')">✕ Remover anexo</button>`);
     }
     if(livre && !temArq) itens += pes.anexo ? btp('Tirar o botão de anexo deste item', 'pessoalAnexo', '✕ Tirar botão de anexo') : btp('Criar um botão para anexar este documento', 'pessoalAnexo', '📎 Anexar');
     if(!temArq) itens += btp('Cadastrar ou alterar o link deste documento só para você', 'pessoalLink', '🔗 Adicionar link');   // com o documento anexado, link para emitir não faz sentido
@@ -6902,7 +6932,7 @@ function linkEmitirDocHTML(texto, o, i){
     itens += btp('Subir este item uma posição', 'ckSubir', '⬆ Subir') + btp('Descer este item uma posição', 'ckDescer', '⬇ Descer');
     itens += btp('Tirar este item da sua lista (dá para restaurar)', 'ckRemoverOficial', '🗑 Excluir');
     itens += btp('Este documento não se aplica a mim', 'docNaoSeAplica', '🚫 Não se aplica');
-    itens += btp('Ver, anexar ou trocar suas certidões salvas sem sair deste edital', 'abrirMinhasCertidoes', '📄 Minhas certidões salvas');
+    itens += btp('Escolher um documento já salvo no seu cadastro para este item, sem enviar de novo', 'abrirMinhasCertidoes', '📄 Puxar do meu cadastro');
     itens += btp('Abrir o seu cadastro e voltar para este edital', 'irAoCadastroDoc', '📁 Ir ao meu cadastro');
     itens += btp('Avisar a Transformare que há um problema neste item ou no link', 'abrirRelatoDoc', '⚠ Relatar problema');
     }
