@@ -6377,6 +6377,7 @@ function openDetalhe(id){
         <div class="panel">
           <h4><span class="dot"></span>Documentação necessária</h4>
           <div class="doc-resumo" id="hero-check-${o.id}"></div>
+          ${ckBannerVersaoHTML(o)}
           <button type="button" class="btn-ghost" style="padding:5px 12px; font-size:12.5px; margin:0 0 10px;" onclick="abrirMinhasCertidoes(${o.id})" title="Ver, anexar ou trocar suas certidões salvas sem sair deste edital">📄 Minhas certidões</button>
           ${(o.origemSupabase && typeof adminAuthed !== 'undefined' && adminAuthed) ? '<div id="pasta-edital-' + o.id + '"></div>' : ''}
           ${(()=>{ const docsVisiveis = docsPreview(o.documentos); const ocultos = o.documentos.length - docsVisiveis.length; return `
@@ -7280,19 +7281,91 @@ function docProgressHTML(oid, documentos, checks){
 }
 // O checklist fica salvo na conta (tabela checklist_docs), então não se perde ao trocar de aparelho ou limpar o navegador.
 // Cada marcação grava na hora; o navegador guarda uma cópia local como reserva.
-async function salvarChecklistNaConta(oid){
-  if(!_sb || !userProfile || !userProfile.id) return;
+async function salvarChecklistNaConta(oid, extra){
+  if(!_sb || !userProfile || !userProfile.id) return false;
   try{
-    await _sb.from('checklist_docs').upsert({ user_id: userProfile.id, edital_id: oid, marcados: docChecks[oid] || {}, atualizado_em: new Date().toISOString() }, { onConflict:'user_id,edital_id' });
+    const { error } = await _sb.from('checklist_docs').upsert({ user_id: userProfile.id, edital_id: oid, marcados: docChecks[oid] || {}, atualizado_em: new Date().toISOString(), ...(extra || {}) }, { onConflict:'user_id,edital_id' });
+    return !error;
+  }catch(e){ return false; }
+}
+
+/* ===== Checklist atualizado pelo ADM: quem já tinha marcações continua com a lista de antes até escolher atualizar ===== */
+let _listaBase = {};   // edital (id do cliente) -> lista de documentos que a pessoa está usando
+const _normDoc = t => String(t||'').normalize('NFC').replace(/\s+/g,' ').trim().toLowerCase();
+function ckAplicarVersoes(){
+  try{
+    Object.keys(_listaBase).forEach(k=>{
+      const o = oportunidades.find(x=>x.id === Number(k)); if(!o || o.documentosNovos) return;
+      const base = _listaBase[k], atual = o.documentos || [];
+      if(JSON.stringify(base) === JSON.stringify(atual)){ delete _listaBase[k]; return; }
+      o.documentosNovos = atual; o.documentos = base;
+    });
   }catch(e){}
+}
+// compara a lista da pessoa com a nova: mesmo texto acompanha o item; texto reescrito no mesmo lugar também
+function ckMapaVersao(base, novos){
+  const b = base.map(_normDoc), n = novos.map(_normDoc), mapa = new Array(b.length).fill(-1), usado = new Array(n.length).fill(false), ren = [];
+  b.forEach((t,i)=>{ const j = n.findIndex((x,jj)=>!usado[jj] && x === t); if(j >= 0){ mapa[i] = j; usado[j] = true; } });
+  // texto reescrito: liga ao item novo mais parecido (palavras em comum), mesmo que a posição tenha mudado
+  const pal = t => new Set(t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').split(' ').filter(w=>w.length > 2));
+  const sim = (x, y) => { const A = pal(x), B = pal(y); if(!A.size || !B.size) return 0; let c = 0; A.forEach(w=>{ if(B.has(w)) c++; }); return c / Math.min(A.size, B.size); };
+  b.forEach((t,i)=>{
+    if(mapa[i] !== -1) return;
+    let melhor = -1, nota = 0.6;
+    n.forEach((x,j)=>{ if(!usado[j]){ const v = sim(t, x); if(v >= nota){ nota = v; melhor = j; } } });
+    if(melhor >= 0){ mapa[i] = melhor; usado[melhor] = true; ren.push([t, n[melhor]]); }
+  });
+  b.forEach((t,i)=>{ if(mapa[i] === -1 && i < n.length && !usado[i]){ mapa[i] = i; usado[i] = true; ren.push([t, n[i]]); } });
+  return { mapa, ren, novosItens: novos.filter((_,j)=>!usado[j]), removidos: base.filter((_,i)=>mapa[i] === -1) };
+}
+function ckBannerVersaoHTML(o){
+  if(!o.documentosNovos || !userProfile) return '';
+  const d = ckMapaVersao(o.documentos, o.documentosNovos);
+  const partes = [];
+  if(d.novosItens.length) partes.push(d.novosItens.length + (d.novosItens.length === 1 ? ' item novo' : ' itens novos'));
+  if(d.ren.length) partes.push(d.ren.length + (d.ren.length === 1 ? ' item reescrito' : ' itens reescritos'));
+  if(d.removidos.length) partes.push(d.removidos.length + (d.removidos.length === 1 ? ' item que saiu' : ' itens que saíram'));
+  const lista = d.novosItens.slice(0, 6).map(t=>'<li>' + esc(t) + '</li>').join('');
+  return `<div class="atencao-box" style="margin:0 0 12px;">🔄 <strong>A lista de documentos deste edital foi atualizada</strong>${partes.length ? ' (' + partes.join(', ') + ')' : ''}.
+    Você continua vendo a sua lista de antes, com todas as suas marcações e anexos. Atualizar é opcional: ao atualizar, mantemos o que você já marcou e guardamos uma cópia da lista anterior.
+    ${lista ? '<details style="margin-top:6px;"><summary style="cursor:pointer;">Ver os itens novos</summary><ul style="margin:6px 0 0 18px;">' + lista + '</ul></details>' : ''}
+    <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;"><button type="button" class="btn-primary" style="padding:7px 14px; font-size:13px;" onclick="ckAtualizarVersao(${o.id})">Atualizar o meu checklist</button>
+    <button type="button" class="btn-ghost" style="padding:7px 14px; font-size:13px;" onclick="this.closest('.atencao-box').style.display='none'">Agora não</button></div></div>`;
+}
+async function ckAtualizarVersao(oid){
+  const o = oportunidades.find(x=>x.id === oid); if(!o || !o.documentosNovos || !userProfile) return;
+  const base = o.documentos, novos = o.documentosNovos, d = ckMapaVersao(base, novos);
+  const raw = userProfile.documentosRaw || {};
+  // 1) marcações seguem o item
+  const antes = docChecks[oid] || {}, depois = {};
+  Object.keys(antes).forEach(k=>{ if(/^\d+$/.test(k)){ const j = d.mapa[Number(k)]; if(j != null && j >= 0) depois[j] = antes[k]; } else depois[k] = antes[k]; });
+  // 2) notas/links/anexos, ordem e itens removidos acompanham os textos reescritos
+  const pess = JSON.parse(JSON.stringify((raw.docsPessoais || {})[oid] || {}));
+  d.ren.forEach(([a, b])=>{ if(pess[a] && !pess[b]){ pess[b] = pess[a]; delete pess[a]; } });
+  const cks = JSON.parse(JSON.stringify(raw.checklists || {}));
+  if(cks[oid]){
+    const troca = t => { const r = d.ren.find(x=>x[0] === t); return r ? r[1] : t; };
+    if(Array.isArray(cks[oid].ordem)) cks[oid].ordem = cks[oid].ordem.map(troca);
+    if(Array.isArray(cks[oid].removidos)) cks[oid].removidos = cks[oid].removidos.map(troca);
+  }
+  const copia = { ...(raw.checklistAnterior || {}), [oid]: { em: new Date().toISOString(), lista: base, marcados: antes } };   // nada se perde: a lista e as marcações de antes ficam guardadas
+  if(!(await certGravarRaw({ docsPessoais: { ...(raw.docsPessoais || {}), [oid]: pess }, checklists: cks, checklistAnterior: copia }))){ toast('Não foi possível atualizar agora. Tente de novo.'); return; }
+  docChecks[oid] = depois; await storeSet(ukey('docChecks'), docChecks);
+  if(!(await salvarChecklistNaConta(oid, { lista_base: null }))){ toast('Não foi possível atualizar agora. Tente de novo.'); return; }
+  o.documentos = novos; delete o.documentosNovos; delete _listaBase[oid];
+  toast('Checklist atualizado. Suas marcações e anexos foram mantidos.');
+  if(currentDetailId === oid) openDetalhe(oid);
+  try{ opTabsRender(); }catch(e){}
 }
 async function sincronizarChecklist(){
   if(!_sb || !userProfile || !userProfile.id) return;
   try{
-    const { data, error } = await _sb.from('checklist_docs').select('edital_id,marcados');
+    const { data, error } = await _sb.from('checklist_docs').select('edital_id,marcados,lista_base');
     if(error) return;
     const noServidor = new Set();
-    (data || []).forEach(r=>{ noServidor.add(r.edital_id); docChecks[r.edital_id] = r.marcados || {}; });   // a conta vale mais que a cópia do aparelho
+    _listaBase = {};
+    (data || []).forEach(r=>{ noServidor.add(r.edital_id); docChecks[r.edital_id] = r.marcados || {}; if(Array.isArray(r.lista_base) && r.lista_base.length) _listaBase[r.edital_id] = r.lista_base; });
+    ckAplicarVersoes();   // a conta vale mais que a cópia do aparelho
     // o que só existe neste aparelho (marcado antes desta função existir) sobe para a conta
     const subir = Object.keys(docChecks).filter(k=>!noServidor.has(Number(k)) && Object.values(docChecks[k] || {}).some(Boolean))
       .map(k=>({ user_id: userProfile.id, edital_id: Number(k), marcados: docChecks[k] }));
@@ -15321,6 +15394,9 @@ function pregaoAcompHTML(o){
   </div>`;
 }
 async function carregarEditaisSupabase(){
+  try{ return await _carregarEditaisSupabase(); } finally { ckAplicarVersoes(); }
+}
+async function _carregarEditaisSupabase(){
   let data = null, error = null;
   if(_sb){
     ({ data, error } = await _sb
