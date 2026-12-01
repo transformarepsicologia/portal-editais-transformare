@@ -848,6 +848,26 @@ html:not([data-theme="light"]) #view-minha-conta ::placeholder{color:rgba(255,25
 .admin-tab-badge.neutral{background:var(--border); color:var(--ink-muted);}
 .admin-tabpanel{display:none;}
 .admin-tabpanel.active{display:block;}
+/* ===== Dashboard do ADM ===== */
+.dash-top{display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:6px;}
+.dash-top .dash-quando{font-family:var(--font-mono); font-size:11.5px; color:var(--ink-dim);}
+.dash-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin:10px 0 22px;}
+.dash-grid .indicator-card{padding:16px 18px;}
+.dash-grid .indicator-card .num{font-size:26px;}
+.dash-grid .indicator-card .sub{font-size:11.5px; color:var(--ink-dim); margin-top:6px;}
+.dash-saude{display:grid; gap:8px; margin:10px 0 22px;}
+.dash-linha{display:flex; align-items:flex-start; gap:10px; background:var(--bg-card); border:1px solid var(--border); border-radius:10px; padding:10px 14px; font-size:13px;}
+.dash-linha .bola{width:10px; height:10px; border-radius:50%; flex:none; margin-top:4px;}
+.dash-linha .bola.ok{background:var(--teal);} .dash-linha .bola.at{background:var(--amber);} .dash-linha .bola.pr{background:var(--coral);}
+.dash-linha .t{font-weight:600;} .dash-linha .d{color:var(--ink-muted); font-size:12px; margin-top:2px;}
+.dash-graf{display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:12px; margin:10px 0 22px;}
+.dash-graf .indicator-card .tt{font-size:12.5px; color:var(--ink-muted); margin-bottom:10px; display:flex; justify-content:space-between;}
+.dash-barras{display:flex; align-items:flex-end; gap:3px; height:80px;}
+.dash-barras .b{flex:1; background:var(--teal); opacity:.85; border-radius:3px 3px 0 0; min-height:2px; position:relative;}
+.dash-barras .b.zero{background:var(--border); opacity:1;}
+.dash-barras .b.falha{background:var(--coral);}
+.dash-eixo{display:flex; justify-content:space-between; font-family:var(--font-mono); font-size:10px; color:var(--ink-dim); margin-top:5px;}
+.dash-tab td, .dash-tab th{padding:7px 10px !important;}
 .admin-stats .indicator-card.clicavel{cursor:pointer; transition:border-color .15s, transform .15s;}
 .admin-stats .indicator-card.clicavel:hover{border-color:var(--teal); transform:translateY(-2px);}
 .indicator-card .num.alerta{color:var(--amber);}
@@ -2114,6 +2134,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
 
   <div class="admin-tabs" id="admin-tabs" role="tablist">
     <button class="admin-tab active" data-tab="hoje" onclick="adminTab('hoje')">Hoje</button>
+    <button class="admin-tab" data-tab="dashboard" onclick="adminTab('dashboard')">Dashboard</button>
     <button class="admin-tab" data-tab="triagem" onclick="adminTab('triagem')">Triagem<span class="admin-tab-badge" id="tabbadge-triagem" style="display:none;"></span></button>
     <button class="admin-tab" data-tab="editais" onclick="adminTab('editais')">Editais<span class="admin-tab-badge neutral" id="tabbadge-editais" style="display:none;"></span></button>
     <button class="admin-tab" data-tab="leads" onclick="adminTab('leads')">Leads e usuários<span class="admin-tab-badge" id="tabbadge-leads" style="display:none;"></span></button>
@@ -2141,6 +2162,21 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
     <div class="panel" id="hoje-encerrando" style="margin-top:8px;"></div>
     <div class="section-title" style="font-size:15px; margin-top:22px;">Números gerais</div>
   <div class="admin-stats" id="admin-stats"></div>
+  </div>
+
+  <div class="admin-tabpanel" id="admin-tab-dashboard">
+    <div class="dash-top">
+      <div>
+        <div class="section-title" style="font-size:17px; margin-top:4px;">Dashboard</div>
+        <p class="section-sub" style="margin-bottom:0;">Visão geral do Radar e se as atualizações automáticas estão rodando. Não conta ADM nem contas de teste.</p>
+      </div>
+      <div style="display:flex; gap:8px; align-items:center;">
+        <span class="dash-quando" id="dash-quando"></span>
+        <select id="dash-dias" class="btn-ghost" onchange="dashCarregar()" style="padding:6px 8px;"><option value="7">7 dias</option><option value="14" selected>14 dias</option><option value="30">30 dias</option></select>
+        <button class="btn-ghost" onclick="dashCarregar()">Atualizar</button>
+      </div>
+    </div>
+    <div id="dash-conteudo"><p class="section-sub">Carregando...</p></div>
   </div>
 
   <div class="admin-tabpanel" id="admin-tab-triagem">
@@ -13907,6 +13943,7 @@ function adminTab(nome){
   if(nome==='consultoria') consCarregar();
   if(nome==='pca') pcaCarregar();
   if(nome==='pregoes') pregoesAdminCarregar();
+  if(nome==='dashboard') dashCarregar();
   if(nome==='triagem' && typeof carregarAnalisesProntas === 'function') carregarAnalisesProntas();
   document.querySelectorAll('#admin-tabs .admin-tab').forEach(b=>b.classList.toggle('active', b.dataset.tab === nome));
   document.querySelectorAll('.admin-tabpanel').forEach(p=>p.classList.toggle('active', p.id === 'admin-tab-'+nome));
@@ -14886,6 +14923,161 @@ const _sb = (typeof window !== 'undefined' && window.supabase && !SUPABASE_URL.i
   ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
   : null;
 if(_sb) carregarLinksDocs();
+
+/* ============ Dashboard do ADM (rpc admin_dashboard: só o ADM consegue chamar) ============ */
+function _dashNum(n){ return (Number(n)||0).toLocaleString('pt-BR'); }
+function _dashHa(iso){
+  if(!iso) return 'nunca';
+  const min = Math.round((Date.now() - new Date(iso).getTime())/60000);
+  if(min < 1) return 'agora'; if(min < 60) return 'há '+min+' min';
+  const h = Math.round(min/60); if(h < 48) return 'há '+h+' h';
+  return 'há '+Math.round(h/24)+' dias';
+}
+function _dashData(iso){ try{ return new Date(iso).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}); }catch(e){ return ''; } }
+function _dashCard(num, label, sub){ return '<div class="indicator-card"><div class="num">'+num+'</div><div class="label">'+esc(label)+'</div>'+(sub?'<div class="sub">'+sub+'</div>':'')+'</div>'; }
+function _dashLinha(nivel, titulo, detalhe){ return '<div class="dash-linha"><span class="bola '+nivel+'"></span><div><div class="t">'+esc(titulo)+'</div>'+(detalhe?'<div class="d">'+detalhe+'</div>':'')+'</div></div>'; }
+// Semáforo pela idade do último registro: ok até "ok" horas, atenção até "at" horas, depois problema.
+function _dashNivel(iso, ok, at){ if(!iso) return 'pr'; const h=(Date.now()-new Date(iso).getTime())/3600000; return h<=ok?'ok':(h<=at?'at':'pr'); }
+function _dashBarras(serie, campo, titulo, campoFalha){
+  const vals = serie.map(x=>Number(x[campo])||0);
+  const falhas = campoFalha ? serie.map(x=>Number(x[campoFalha])||0) : null;
+  const max = Math.max(1, ...vals.map((v,i)=>v+(falhas?falhas[i]:0)));
+  const total = vals.reduce((a,b)=>a+b,0);
+  const barras = serie.map((x,i)=>{
+    const v=vals[i], f=falhas?falhas[i]:0, dia=x.dia.slice(8,10)+'/'+x.dia.slice(5,7);
+    const tip = dia+': '+_dashNum(v)+(falhas?' ok, '+_dashNum(f)+' com falha':'');
+    let h = '<div style="flex:1; display:flex; flex-direction:column; justify-content:flex-end; height:100%;" title="'+esc(tip)+'">';
+    if(f) h += '<div class="b falha" style="height:'+(f/max*100)+'%"></div>';
+    h += '<div class="b'+(v?'':' zero')+'" style="height:'+(v?Math.max(3,v/max*100):3)+'%"></div></div>';
+    return h;
+  }).join('');
+  const ini = serie.length ? serie[0].dia.slice(8,10)+'/'+serie[0].dia.slice(5,7) : '';
+  return '<div class="indicator-card"><div class="tt"><span>'+esc(titulo)+'</span><strong>'+_dashNum(total)+'</strong></div><div class="dash-barras">'+barras+'</div><div class="dash-eixo"><span>'+ini+'</span><span>hoje</span></div></div>';
+}
+async function dashCarregar(){
+  const box = document.getElementById('dash-conteudo'); if(!box || !_sb) return;
+  const dias = Number((document.getElementById('dash-dias')||{}).value) || 14;
+  box.innerHTML = '<p class="section-sub">Carregando...</p>';
+  const { data: r, error } = await _sb.rpc('admin_dashboard', { p_dias: dias });
+  if(error || !r){ box.innerHTML = '<p class="section-sub">Não foi possível carregar o dashboard'+(error?': '+esc(error.message):'')+'.</p>'; return; }
+  const q = document.getElementById('dash-quando'); if(q) q.textContent = 'Atualizado '+_dashData(r.gerado_em);
+  const sit = (r.editais && r.editais.por_situacao) || {};
+  const soma = (l)=>l.reduce((a,k)=>a+(Number(sit[k])||0),0);
+  const abertos = soma(['Aberto','Próximo do encerramento','Retificado','Divulgada no PNCP']);
+  const breve = soma(['Próximo da abertura']);
+  const fechados = soma(['Encerrado','Revogado','Anulado','Suspenso']);
+  const outros = (Number(r.editais.total)||0) - abertos - breve - fechados;
+  const v = r.visitas || {}, u = r.usuarios || {}, pg = r.pregoes || {}, cr = r.credenciamentos || {};
+  const serie = r.serie || [];
+  let h = '';
+
+  // ---- Saúde das atualizações ----
+  h += '<div class="section-title" style="font-size:15px; margin-top:6px;">As atualizações estão rodando?</div><div class="dash-saude">';
+  const nomes = { 'pncp':'Busca de credenciamentos (PNCP)', 'pncp-pregao':'Busca de pregões (PNCP)' };
+  const fontes = Object.keys(r.buscas || {}).sort();
+  if(!fontes.length) h += _dashLinha('pr','Nenhuma busca registrada nos últimos 7 dias','Verifique as rotinas automáticas.');
+  fontes.forEach(f=>{
+    const b = r.buscas[f];
+    let nivel = _dashNivel(b.ultima_ok, 2, 6);
+    if(nivel==='ok' && (b.instavel_24h + b.indisponivel_24h) > 6) nivel = 'at';
+    const det = 'Última com sucesso: '+_dashHa(b.ultima_ok)+' ('+_dashData(b.ultima_ok)+') · 24h: '+_dashNum(b.ok_24h)+' ok, '+_dashNum(b.instavel_24h)+' instável, '+_dashNum(b.indisponivel_24h)+' indisponível'
+      + (b.ultimo_detalhe ? '<br><span style="opacity:.8">'+esc(String(b.ultimo_detalhe).slice(0,220))+'</span>' : '');
+    h += _dashLinha(nivel, nomes[f] || ('Busca: '+f), det);
+  });
+  const rot = r.rotinas || {};
+  h += _dashLinha(rot.falhas_24h ? 'pr' : 'ok', 'Rotinas automáticas (agendador)', _dashNum(rot.execucoes_24h)+' execuções nas últimas 24h, '+_dashNum(rot.falhas_24h)+' com falha'
+    + ((rot.falhas||[]).length ? ': '+rot.falhas.map(x=>esc(x.jobname)+' ('+x.n+')').join(', ') : ''));
+  h += _dashLinha(_dashNivel(r.editais.ultimo_criado, 48, 96), 'Catálogo de editais', 'Último edital publicado: '+_dashHa(r.editais.ultimo_criado)+' · '+_dashNum(r.editais.novos_24h)+' novos nas últimas 24h');
+  h += _dashLinha(_dashNivel(cr.ultimo_criado, 24, 72), 'Credenciamentos encontrados', 'Último encontrado: '+_dashHa(cr.ultimo_criado)+' · '+_dashNum(cr.novos_24h)+' nas últimas 24h · '+_dashNum(cr.pendentes)+' aguardando revisão');
+  h += _dashLinha(_dashNivel(pg.ultimo_criado, 72, 168), 'Pregões dos monitores', 'Último pregão novo: '+_dashHa(pg.ultimo_criado)+' · '+_dashNum(pg.novos_24h)+' nas últimas 24h (é normal ter dias sem pregão novo)');
+  h += '</div>';
+
+  // ---- Números ----
+  h += '<div class="section-title" style="font-size:15px;">Editais</div><div class="dash-grid">';
+  h += _dashCard(_dashNum(abertos), 'Abertos', 'recebendo inscrições');
+  h += _dashCard(_dashNum(breve), 'Abrem em breve');
+  h += _dashCard(_dashNum(fechados), 'Fechados', 'encerrados, revogados, anulados ou suspensos');
+  if(outros > 0) h += _dashCard(_dashNum(outros), 'Outros', 'ex.: prazo não informado');
+  h += _dashCard(_dashNum(r.editais.encerram_7d), 'Encerram em 7 dias');
+  h += _dashCard(_dashNum(cr.pendentes), 'Credenciamentos para revisar');
+  h += '</div>';
+
+  h += '<div class="section-title" style="font-size:15px;">Pregões</div><div class="dash-grid">';
+  h += _dashCard(_dashNum(pg.abertos), 'Pregões abertos', 'com prazo em andamento');
+  h += _dashCard(_dashNum(pg.total), 'Pregões monitorados', 'desde o início');
+  h += _dashCard(_dashNum(pg.monitores_ativos), 'Monitores ativos');
+  (pg.por_monitor||[]).forEach(m=>{ h += _dashCard(_dashNum(m.abertos), m.nome, 'abertos · último novo '+_dashHa(m.ultimo)); });
+  h += '</div>';
+
+  h += '<div class="section-title" style="font-size:15px;">Usuários e uso</div><div class="dash-grid">';
+  h += _dashCard(_dashNum(u.total), 'Usuários cadastrados', _dashNum(u.pro)+' Pró');
+  h += _dashCard(_dashNum(u.novos_24h), 'Novos nas últimas 24h');
+  h += _dashCard(_dashNum(u.ativos_7d), 'Ativos em 7 dias', 'entraram logados');
+  h += _dashCard(_dashNum(v.hoje), 'Visitas hoje');
+  h += _dashCard(_dashNum(v.minutos_medio)+' min', 'Tempo médio por visita', 'últimos '+r.dias+' dias');
+  h += _dashCard(_dashNum(v.minutos_total)+' min', 'Tempo total de uso', _dashNum(v.periodo)+' visitas · '+_dashNum(v.logados)+' logadas');
+  h += '</div>';
+  if(!v.desde) h += '<p class="section-sub" style="margin-top:-12px;">O registro de visitas e tempo de uso começa a contar a partir de agora.</p>';
+  else if(new Date(v.desde) > new Date(Date.now() - r.dias*86400000)) h += '<p class="section-sub" style="margin-top:-12px;">Visitas e tempo de uso contam desde '+_dashData(v.desde)+'.</p>';
+
+  // ---- Gráficos por dia ----
+  h += '<div class="section-title" style="font-size:15px;">Por dia (últimos '+r.dias+' dias)</div><div class="dash-graf">';
+  h += _dashBarras(serie, 'editais', 'Editais publicados no catálogo');
+  h += _dashBarras(serie, 'credenciamentos', 'Credenciamentos encontrados');
+  h += _dashBarras(serie, 'pregoes', 'Pregões novos');
+  h += _dashBarras(serie, 'buscas_ok', 'Buscas automáticas (vermelho = falha)', 'buscas_falha');
+  h += _dashBarras(serie, 'usuarios', 'Novos usuários');
+  h += _dashBarras(serie, 'visitas', 'Visitas ao site');
+  h += _dashBarras(serie, 'minutos', 'Minutos de uso');
+  h += _dashBarras(serie, 'aberturas', 'Editais abertos pelos visitantes');
+  h += '</div>';
+
+  // ---- Visitas por aparelho e origem ----
+  const tab = (obj, titulo)=>{ const ks = Object.keys(obj||{}).sort((a,b)=>obj[b]-obj[a]); if(!ks.length) return '';
+    return '<div class="indicator-card"><div class="tt" style="font-size:12.5px; color:var(--ink-muted); margin-bottom:6px;">'+esc(titulo)+'</div><table class="admin-table dash-tab"><tbody>'+ks.map(k=>'<tr><td>'+esc(k)+'</td><td style="text-align:right;">'+_dashNum(obj[k])+'</td></tr>').join('')+'</tbody></table></div>'; };
+  const t1 = tab(v.por_aparelho, 'Visitas por aparelho'), t2 = tab(v.por_origem, 'Visitas por origem');
+  if(t1 || t2) h += '<div class="dash-graf">'+t1+t2+'</div>';
+  box.innerHTML = h;
+}
+
+/* ============ Registro anônimo de visitas (tempo de uso) ============
+   Uma linha por visita (aba aberta), sem ligar a ninguém: aparelho, origem e se estava logado.
+   Manda um sinal por minuto enquanto a aba está visível. ADM e testes não contam. */
+(function(){
+  if(!_sb) return;
+  let id = null;
+  try{ id = sessionStorage.getItem('radar_visita_id'); }catch(e){}
+  if(!id){
+    id = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c=>{ const r=Math.random()*16|0; return (c==='x'?r:(r&0x3|0x8)).toString(16); });
+    try{ sessionStorage.setItem('radar_visita_id', id); }catch(e){}
+  }
+  const aparelho = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'celular' : 'computador';
+  let origem = 'direto';
+  try{
+    const qs = new URLSearchParams(location.search);
+    const utm = qs.get('utm_source') || qs.get('ref') || qs.get('origem');
+    const ref = document.referrer ? new URL(document.referrer).hostname.replace(/^www\./,'') : '';
+    if(utm) origem = utm.toLowerCase().slice(0,30);
+    else if(/whatsapp|wa\.me/i.test(ref)) origem = 'whatsapp';
+    else if(/instagram/i.test(ref)) origem = 'instagram';
+    else if(/facebook|fb\.|l\.facebook/i.test(ref)) origem = 'facebook';
+    else if(/google\./i.test(ref)) origem = 'google';
+    else if(/linkedin/i.test(ref)) origem = 'linkedin';
+    else if(ref && ref !== location.hostname.replace(/^www\./,'')) origem = ref.slice(0,30);
+    else if(qs.get('e')) origem = 'link de edital';
+  }catch(e){}
+  function ping(){
+    try{
+      if(document.visibilityState !== 'visible') return;
+      if(typeof adminAuthed !== 'undefined' && adminAuthed) return;
+      if(typeof ehTeste === 'function' && ehTeste()) return;
+      _sb.rpc('registrar_visita', { p_id: id, p_aparelho: aparelho, p_origem: origem }).then(()=>{}, ()=>{});
+    }catch(e){}
+  }
+  setTimeout(ping, 8000);
+  setInterval(ping, 60000);
+  document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState === 'visible') ping(); });
+})();
 
 /* Link direto para o pagamento: radartransformare.com.br/#assinar
    Se a pessoa não estiver logada, vai para o login e, ao entrar, abre a tela de planos (mensal / anual).
