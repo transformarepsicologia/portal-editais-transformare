@@ -91,7 +91,7 @@ begin
     ),
     'usuarios', jsonb_build_object(
       'total', (select count(*) from public.usuarios_perfil where not coalesce(teste, false)),
-      'pro', (select count(*) from public.usuarios_perfil where not coalesce(teste, false) and plano is not null and plano <> 'essencial'),
+      'pro', (select count(*) from public.usuarios_perfil where not coalesce(teste, false) and plano = 'essencial'),
       'novos_24h', (select count(*) from public.usuarios_perfil where not coalesce(teste, false) and criado_em >= now() - interval '24 hours'),
       'ativos_7d', (select count(*) from public.atividade_usuario a join public.usuarios_perfil u on u.id = a.user_id where not coalesce(u.teste, false) and a.ultimo_acesso >= now() - interval '7 days')
     ),
