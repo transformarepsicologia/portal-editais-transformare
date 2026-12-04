@@ -17211,6 +17211,20 @@ async function avisarSugestoesProfissao(){
   if(count && count !== _sugestoesProfAvisadas) toast(`🆕 ${count} profissão(ões) sugerida(s) por profissionais aguardando sua análise`);
   _sugestoesProfAvisadas = count;
 }
+let _sugestoesProfWhats = {}, _sugestoesProfLista = [];
+// Abre o WhatsApp com mensagem pronta avisando quem sugeriu a profissão.
+function avisarSugestaoWhats(id){
+  const s = _sugestoesProfLista.find(x=>x.id===id);
+  if(!s) return;
+  const num = waNormalizar(_sugestoesProfWhats[s.usuario_id] || '');
+  const primeiro = String(s.nome_usuario || '').trim().split(/\s+/)[0];
+  const ola = primeiro ? `Olá, ${primeiro}!` : 'Olá!';
+  const msg = s.status === 'adicionada'
+    ? `${ola} Aqui é do Radar Transformare. A profissão "${s.nome}" que você sugeriu já foi cadastrada na plataforma. Já pode selecioná-la no seu perfil e receber os editais dela. Obrigado pela sugestão! 💙`
+    : `${ola} Aqui é do Radar Transformare. Recebemos sua sugestão da profissão "${s.nome}", mas por enquanto não conseguimos incluí-la na lista. Se quiser, me conte mais sobre a sua atuação que avaliamos de novo. Obrigado!`;
+  if(!waValido(num)){ toast('Esse usuário não tem WhatsApp válido cadastrado'); return; }
+  window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(msg), '_blank', 'noopener');
+}
 async function renderSugestoesProfissaoAdmin(){
   const status = document.getElementById('sugestoes-prof-status');
   const tbody = document.getElementById('sugestoes-prof-tbody');
@@ -17220,6 +17234,14 @@ async function renderSugestoesProfissaoAdmin(){
   if(error){ status.textContent = 'Erro ao carregar: ' + error.message; return; }
   const pendentes = (data||[]).filter(s=>s.status==='pendente').length;
   status.textContent = `${(data||[]).length} sugestão(ões) no total — ${pendentes} pendente(s).`;
+  // WhatsApp de quem sugeriu (para o botão "Avisar no WhatsApp")
+  _sugestoesProfWhats = {};
+  const uids = [...new Set((data||[]).map(s=>s.usuario_id).filter(Boolean))];
+  if(uids.length){
+    const rp = await _sb.from('usuarios_perfil').select('id,whatsapp').in('id', uids);
+    (rp.data||[]).forEach(u=>{ _sugestoesProfWhats[u.id] = u.whatsapp; });
+  }
+  _sugestoesProfLista = data || [];
   tbody.innerHTML = (data||[]).length === 0
     ? `<tr><td colspan="7" style="text-align:center; color:var(--ink-dim); padding:18px;">Nenhuma profissão sugerida ainda.</td></tr>`
     : data.map(s => `
@@ -17232,7 +17254,8 @@ async function renderSugestoesProfissaoAdmin(){
         <td>${s.status==='pendente'
           ? `<button class="btn-ghost" style="font-size:12px;" onclick="resolverSugestaoProfissao(${s.id}, 'adicionada')">Adicionar à lista</button>
              <button class="btn-ghost" style="font-size:12px;" onclick="resolverSugestaoProfissao(${s.id}, 'ignorada')">Ignorar</button>`
-          : (s.status==='adicionada' ? '✓ Adicionada' : 'Ignorada')}</td>
+          : (s.status==='adicionada' ? '✓ Adicionada' : 'Ignorada')}
+          ${s.status!=='pendente' ? `<button class="btn-ghost" style="font-size:12px; margin-left:6px;" onclick="avisarSugestaoWhats(${s.id})">💬 Avisar no WhatsApp</button>` : ''}</td>
       </tr>`).join('');
 }
 async function resolverSugestaoProfissao(id, novoStatus){
