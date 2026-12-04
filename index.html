@@ -3143,6 +3143,14 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
     <div class="btn-row" style="margin-top:12px;"><button class="btn-ghost" id="certs-modal-cadastro" onclick="">Abrir no cadastro</button></div>
   </div>
 </div>
+<div class="modal-overlay" id="busca-modal">
+  <div class="modal-box" style="max-width:440px;">
+    <button class="modal-close" onclick="closeModal('busca-modal')">×</button>
+    <h3 id="busca-titulo" style="margin-bottom:4px; font-size:17px;"></h3>
+    <p id="busca-sub" style="font-size:12.5px; color:var(--ink-muted); margin-bottom:12px;"></p>
+    <div id="busca-corpo"></div>
+  </div>
+</div>
 <div class="modal-overlay" id="relato-modal">
   <div class="modal-box" style="max-width:480px;">
     <button class="modal-close" onclick="closeModal('relato-modal')">×</button>
@@ -4903,7 +4911,7 @@ function empresaCertidoesHTML(e, pre){
   <div class="emp-card" style="margin-top:10px;">
     <div style="font-weight:700; margin-bottom:4px;">Emitir certidões negativas</div>
     ${ehPro()
-      ? '<div style="display:flex; flex-direction:column; gap:10px;">' + certs.map(c=>certLinhaHTML(c, pre)).join('') + certMunicipaisHTML(e, pre) + certLinhaHTML({ chave:'conselho', nome:'Certidão negativa do conselho profissional', url:'' }, pre) + certOutrasHTML(pre) + consultasExtrasBaseHTML(pre) + '</div><div style="font-size:11.5px; opacity:.75; margin-top:8px;">Os links levam aos portais oficiais; a emissão é feita lá, com o CNPJ da empresa.' + (pre === 'perfil' ? ' Marque a data de vencimento de cada certidão para ser avisado.' : '') + '</div>'
+      ? '<div style="display:flex; flex-direction:column; gap:10px;">' + certs.map(c=>certLinhaHTML(c, pre)).join('') + certMunicipaisHTML(e, pre) + (buscadorAtivo() ? buscaExtrasHTML(pre) : certLinhaHTML({ chave:'conselho', nome:'Certidão negativa do conselho profissional', url:'' }, pre)) + certOutrasHTML(pre) + consultasExtrasBaseHTML(pre) + '</div><div style="font-size:11.5px; opacity:.75; margin-top:8px;">Os links levam aos portais oficiais; a emissão é feita lá, com o CNPJ da empresa.' + (pre === 'perfil' ? ' Marque a data de vencimento de cada certidão para ser avisado.' : '') + '</div>'
       : travaProHTML('Links para emitir as certidões: disponível no Plano Transformare Pro')}
   </div>`;
 }
@@ -4926,6 +4934,11 @@ function certMunicipalLinha(e, pre){
   const bonito = t => String(t||'').trim().toLowerCase().replace(/(^|\s)(\S)/g,(m,sp,ch)=>sp+ch.toUpperCase()).replace(/ (De|Da|Do|Das|Dos|E) /g,m=>m.toLowerCase());
   const cid = bonito(e.municipio), uf = String(e.uf||'').toUpperCase();
   if(!cid) return '';
+  if(buscadorAtivo()){   // piloto: sem busca externa
+    const it = BUSCA_CATALOGO.municipal[_buscaNorm(cid) + '|' + uf];
+    const nome = 'Certidão negativa municipal — ' + cid + (uf ? '/' + uf : '') + ' (cidade do CNPJ)';
+    return certLinhaHTML({ chave:'municipal', nome, url: it ? it.url : '' }, pre) + (it ? '' : buscaBotaoHTML('Certidão negativa municipal'));
+  }
   const direto = CERT_MUNICIPAL_URL[norm(cid) + '|' + uf];
   const q = 'certidão negativa de débitos municipais prefeitura ' + cid + ' ' + uf + ' emitir pessoa jurídica';
   const url = direto || ('https://www.google.com/search?btnI=1&q=' + encodeURIComponent(q));
@@ -4933,6 +4946,13 @@ function certMunicipalLinha(e, pre){
     + '<div style="font-size:11.5px; opacity:.75;">Cada prefeitura tem o seu portal' + (direto ? '; este leva à página de certidões da prefeitura.' : '; o link abre a página oficial da cidade.') + ' Alguns municípios exigem a inscrição municipal.</div>';
 }
 function certMunicipaisHTML(e, pre){ return certMunicipalLinha(e, pre); }
+function buscaBotaoHTML(nome){ return `<div><button type="button" class="btn-ghost" style="padding:5px 12px; font-size:12.5px;" onclick="abrirBusca('${nome}', '', null, '${nome}')">🔎 Buscar documento</button></div>`; }
+function buscaExtrasHTML(pre){
+  const est = buscaCatalogo('estadual'), con = buscaCatalogo('conselho');
+  const nEst = 'Certidão negativa estadual', nCon = 'Certidão negativa do conselho profissional';
+  return certLinhaHTML({ chave:'estadual', nome:nEst, url: est.item ? est.item.url : '' }, pre) + (est.item ? '' : buscaBotaoHTML(nEst))
+    + certLinhaHTML({ chave:'conselho', nome:nCon, url: con.item ? con.item.url : '' }, pre) + (con.item ? '' : buscaBotaoHTML(nCon));
+}
 // Vencimento: o cliente marca a data em que a certidão vence
 const CERT_COM_DATA = ['cnd_pj','fgts','cndt','municipal','conselho'];
 function certStatusHTML(chave, iso){
@@ -5174,7 +5194,7 @@ function certAnexadaHTML(texto, o){
 function certCkAtualizar(chave){
   document.querySelectorAll('.cert-ck[data-chave="' + chave + '"]').forEach(el=>{ el.innerHTML = certCkInner(chave); });
   const tem = !!certArqInfo(chave);
-  document.querySelectorAll('a[data-emitir-chave]').forEach(a=>{ if(a.getAttribute('data-emitir-chave') === String(chave)) a.style.display = tem ? 'none' : ''; });
+  document.querySelectorAll('[data-emitir-chave]').forEach(a=>{ if(a.getAttribute('data-emitir-chave') === String(chave)) a.style.display = tem ? 'none' : ''; });
 }
 async function salvarCertidaoDias(chave, dias){
   const n = parseInt(dias, 10); if(!n || n < 1) return;
@@ -6932,6 +6952,93 @@ function docMenuRenomear(oid, i){
   pessoalNome(oid, i);
 }
 function _chaveDoc(texto){ return String(texto||'').normalize('NFC').replace(/\s+/g,' ').trim().toLowerCase(); }
+/* ===== PILOTO: Buscador de documentos — só contas marcadas como teste e o ADM =====
+   Leva direto à página oficial, sem busca externa. Endereços estaduais, municipais e de conselho conferidos em 04/12/2026. */
+function buscadorAtivo(){ return !!((typeof adminAuthed !== 'undefined' && adminAuthed) || (userProfile && userProfile.teste)); }
+const BUSCA_CATALOGO = {
+  estadual: { 'RS': { url:'https://www.sefaz.rs.gov.br/sat/CertidaoSitFiscalSolic.aspx', orgao:'Receita Estadual do RS' } },
+  municipal: {
+    'porto alegre|RS': { url:'https://prefeitura.poa.br/carta-de-servicos/certidoes', orgao:'Prefeitura de Porto Alegre', passos:['Escolha a certidão negativa de débitos (CPF ou CNPJ).','Informe o número pedido e emita.'] },
+    'canoas|RS': { url:'https://canoas.rs.gov.br/servicos/cnd-contribuinte/', orgao:'Prefeitura de Canoas', passos:['Entre no Portal da Fazenda indicado na página.','Escolha “Emissão de CND”.','Informe o CPF ou o CNPJ.'] }
+  },
+  conselho: { 'Psicologia|RS': { url:'https://www.crprs.org.br/meu-crp/emissao-de-certidao-de-regularidade-e-ou-de-especialista', orgao:'CRPRS', passos:['Abra o link de emissão indicado na página.','Informe CPF ou CNPJ (só números), a categoria e a sua senha.','Sem senha? A própria página ensina a gerar.'] } }
+};
+function _buscaNorm(t){ return String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim(); }
+function _buscaEmpresa(){ return (userProfile && (userProfile.empresa || (typeof empresaForm !== 'undefined' && empresaForm.perfil))) || null; }
+function buscaTipo(texto){
+  const t = _buscaNorm(texto);
+  if(/conselho|\bcr[pmnfo]\b|\bcoren\b|\bcrefito\b/.test(t) && /certidao|regularidade|negativa/.test(t)) return 'conselho';
+  if(/falencia|recuperacao judicial|concordata/.test(t)) return 'falencia';
+  if(/municip/.test(t) && /certidao|debito|tribut|fazenda|regularidade/.test(t)) return 'municipal';
+  if(/estadua|fazenda do estado/.test(t) && /certidao|debito|tribut|fazenda|regularidade/.test(t)) return 'estadual';
+  return null;
+}
+function buscaCatalogo(tipo){
+  const e = _buscaEmpresa() || {}, u = userProfile || {};
+  const uf = String(e.uf || u.uf || '').toUpperCase();
+  if(tipo === 'estadual') return { item: BUSCA_CATALOGO.estadual[uf] || null, local: uf, falta: uf ? '' : 'o estado' };
+  if(tipo === 'municipal'){   // regra: vale a cidade do CNPJ
+    const cid = String(e.municipio || '').trim(), euf = String(e.uf || '').toUpperCase();
+    return { item: BUSCA_CATALOGO.municipal[_buscaNorm(cid) + '|' + euf] || null, local: cid ? cid + '/' + euf : '', falta: cid ? '' : 'o CNPJ' };
+  }
+  if(tipo === 'conselho'){
+    const psi = (u.profs || []).some(p=>/psicolog/.test(_buscaNorm(p)));
+    return { item: psi ? (BUSCA_CATALOGO.conselho['Psicologia|' + uf] || null) : null, local: [(u.profs || [])[0], uf].filter(Boolean).join(' · '), falta:'' };
+  }
+  return { item:null, local:'', falta:'' };
+}
+let _busca = null;
+function abrirBusca(nome, url, oid, texto){
+  const tipo = buscaTipo(texto || nome), cat = tipo ? buscaCatalogo(tipo) : { item:null, local:'', falta:'' };
+  let destino = url || '', orgao = '', passos = null;
+  if(!destino && cat.item){ destino = cat.item.url; orgao = cat.item.orgao; passos = cat.item.passos; }
+  if(!passos) passos = ['Abra o site oficial pelo botão acima.','Informe o CPF ou o CNPJ pedido.','Emita e salve o arquivo no seu aparelho.'];
+  _busca = { nome, oid, tipo, local:cat.local };
+  const e = _buscaEmpresa(), cnpj = e && e.cnpj ? soDigitos(e.cnpj) : soDigitos((userProfile && userProfile.cnpj) || '');
+  document.getElementById('busca-titulo').textContent = nome;
+  document.getElementById('busca-sub').textContent = [orgao, cat.local].filter(Boolean).join(' · ');
+  const c = document.getElementById('busca-corpo');
+  const copiar = cnpj ? '<button type="button" class="btn-ghost" style="width:100%; margin-top:8px;" onclick="buscaCopiar(\'' + cnpj + '\')">📋 Copiar CNPJ ' + esc(formatarCnpj(cnpj)) + '</button>' : '';
+  if(destino){
+    c.innerHTML = '<a class="btn-primary" style="display:block; text-align:center; text-decoration:none;" href="' + esc(destino) + '" target="_blank" rel="noopener noreferrer">Emitir no site oficial ↗</a>' + copiar
+      + '<ol style="font-size:13px; line-height:1.6; padding-left:18px; margin:12px 0;">' + passos.map(p=>'<li>' + esc(p) + '</li>').join('') + '<li>Volte ao Radar, anexe o arquivo e informe o vencimento.</li></ol>'
+      + '<p style="font-size:11.5px; color:var(--ink-dim); margin:0 0 8px;">Confira no edital o tipo de certidão e a validade exigida.</p>'
+      + '<button type="button" class="doc-edit-link" onclick="buscaPedirLink(\'Link com problema\')">⚠ O link não funcionou</button>';
+  } else if(cat.falta){
+    c.innerHTML = '<p style="font-size:13px; line-height:1.6;">Para achar a página certa, o Radar precisa de ' + cat.falta + ' no seu cadastro.</p><button type="button" class="btn-primary" onclick="closeModal(\'busca-modal\'); nav(\'perfil\')">Completar meu cadastro</button>';
+  } else {
+    c.innerHTML = '<p style="font-size:13px; line-height:1.6;">Ainda não temos o link deste documento' + (cat.local ? ' para ' + esc(cat.local) : '') + '. Peça à Transformare que ele seja incluído.</p><button type="button" class="btn-primary" id="busca-pedir" onclick="buscaPedirLink(\'Pedido de link\')">Pedir este link</button>';
+  }
+  openModal('busca-modal');
+}
+function buscaItem(oid, i){
+  const o = oportunidades.find(x=>x.id === oid); if(!o) return;
+  const texto = docsPreview(o.documentos)[i]; if(texto == null) return;
+  const pes = userProfile ? (docPessoal(o, texto).url || '') : '';
+  const ov = o.linksDocs ? o.linksDocs[_chaveDoc(texto)] : undefined;
+  let url = pes || ov || '';
+  if(!url && ov !== ''){ const l = portalDoDocumento(texto); url = l ? l.url : ''; }
+  abrirBusca(texto, url, oid, texto);
+}
+function buscaCopiar(v){
+  const falhou = ()=>prompt('Copie o número:', v);
+  if(navigator.clipboard) navigator.clipboard.writeText(v).then(()=>toast('CNPJ copiado.'), falhou); else falhou();
+}
+async function buscaPedirLink(tipo){
+  const b = _busca; if(!b) return;
+  if(!userProfile || !_sb){ toast('Entre na sua conta de usuário para pedir o link.'); return; }
+  const o = b.oid != null ? oportunidades.find(x=>x.id === b.oid) : null;
+  const agora = new Date().toLocaleString('pt-BR');
+  const mensagem = ['Buscador de documentos (piloto).', 'Documento: ' + b.nome, 'Local: ' + (b.local || 'não informado'), o ? 'Edital: ' + (o.orgao || '') + ' — ' + (o.edital || '') : ''].filter(Boolean).join('\n');
+  const { error } = await _sb.from('leads').insert({
+    usuario_id: userProfile.id, nome: userProfile.nome || 'Usuário do Radar', whatsapp: userProfile.whatsapp || null, email: userProfile.email || null,
+    profissao: (userProfile.profs && userProfile.profs[0]) || null, uf: userProfile.uf || null, oportunidade_ids: o ? [o.id] : [],
+    edital: o ? (o.edital || null) : null, orgao: o ? (o.orgao || null) : null, tipo_solicitacao: 'Relato: ' + tipo, documentacao: b.nome, urgencia: 'Normal',
+    mensagem, origem: 'Buscador de documentos', classificacao: 'relato', status: 'Novo', historico: [{ data: agora, texto: 'Pedido enviado pelo usuário' }],
+  });
+  if(error){ toast('Não foi possível enviar agora. Tente novamente.'); return; }
+  closeModal('busca-modal'); toast('Pedido enviado à Transformare.');
+}
 function linkEmitirDocHTML(texto, o, i){
   const adm = (o && o.origemSupabase && typeof adminAuthed !== 'undefined' && adminAuthed);
   if(!ehPro()) return '';
@@ -6980,6 +7087,12 @@ function linkEmitirDocHTML(texto, o, i){
     }
     itens += ferrAdm;
     meus += ` <details class="doc-menu" onclick="event.stopPropagation()"><summary title="Mais opções deste item">⋯ <span class="doc-menu-dica">clique aqui</span></summary><div class="doc-menu-lista">${itens}</div></details>`;
+  }
+  if(buscadorAtivo()){
+    const guardado = !!(userProfile && chaveAnexo && certArqInfo(chaveAnexo));
+    const emitivel = url || (ov !== '' && (buscaTipo(texto) || /certidao|regularidade|comprovante de inscricao|alvara|\bcnes\b/.test(_buscaNorm(texto))));
+    const botao = emitivel ? ` <button type="button" class="doc-emitir" data-emitir-chave="${esc(chaveAnexo || '')}" style="background:none; cursor:pointer;${guardado ? ' display:none;' : ''}" onclick="event.stopPropagation(); buscaItem(${o.id}, ${i})">🔎 Buscar documento</button>` : '';
+    return anexada + botao + ferr + meus;
   }
   if(!url) return anexada + ferr + meus;
   // com o documento já anexado, o "Emitir aqui" some; ao remover o anexo (venceu), ele volta
