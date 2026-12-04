@@ -5127,6 +5127,98 @@ async function removerCertidao(chave){
   certArqAtualizarTela(chave);
   toast(String(chave).indexOf('x_') === 0 ? 'Documento removido.' : 'Certidão removida.');
 }
+/* ===== Baixar todos os documentos do checklist (pasta com o nome do edital, em arquivo ZIP) ===== */
+// ZIP simples (sem compressão: PDF/JPG/PNG já são compactados). Os nomes saem em UTF-8 e o ZIP abre já com a pasta do edital.
+const _crcTab = (()=>{ const t = new Uint32Array(256); for(let n = 0; n < 256; n++){ let c = n; for(let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c >>> 0; } return t; })();
+function _crc32(u8){ let c = 0xFFFFFFFF; for(let i = 0; i < u8.length; i++) c = _crcTab[(c ^ u8[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function _zipMontar(arquivos){   // arquivos: [{ nome:'Pasta/arquivo.pdf', dados:Uint8Array }]
+  const enc = new TextEncoder(), agora = new Date();
+  const hora = (agora.getHours() << 11) | (agora.getMinutes() << 5) | (agora.getSeconds() >> 1);
+  const data = ((agora.getFullYear() - 1980) << 9) | ((agora.getMonth() + 1) << 5) | agora.getDate();
+  const partes = [], central = []; let pos = 0;
+  arquivos.forEach(a=>{
+    const nome = enc.encode(a.nome), crc = _crc32(a.dados), tam = a.dados.length;
+    const lh = new DataView(new ArrayBuffer(30));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true);
+    lh.setUint16(10, hora, true); lh.setUint16(12, data, true); lh.setUint32(14, crc, true); lh.setUint32(18, tam, true); lh.setUint32(22, tam, true);
+    lh.setUint16(26, nome.length, true); lh.setUint16(28, 0, true);
+    partes.push(new Uint8Array(lh.buffer), nome, a.dados);
+    const ch = new DataView(new ArrayBuffer(46));
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true);
+    ch.setUint16(12, hora, true); ch.setUint16(14, data, true); ch.setUint32(16, crc, true); ch.setUint32(20, tam, true); ch.setUint32(24, tam, true);
+    ch.setUint16(28, nome.length, true); ch.setUint32(42, pos, true);
+    central.push(new Uint8Array(ch.buffer), nome);
+    pos += 30 + nome.length + tam;
+  });
+  const tamCentral = central.reduce((n, x)=>n + x.length, 0);
+  const fim = new DataView(new ArrayBuffer(22));
+  fim.setUint32(0, 0x06054b50, true); fim.setUint16(8, arquivos.length, true); fim.setUint16(10, arquivos.length, true);
+  fim.setUint32(12, tamCentral, true); fim.setUint32(16, pos, true);
+  return new Blob([...partes, ...central, new Uint8Array(fim.buffer)], { type:'application/zip' });
+}
+function _nomeArquivoSeguro(t, max){ return String(t || '').normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/\s+/g, ' ').replace(/^[\s.-]+|[\s.-]+$/g, '').slice(0, max || 80).trim(); }
+// Arquivos anexados aos itens do checklist deste edital (um arquivo usado em vários itens entra uma vez só)
+function docsAnexadosDoEdital(o){
+  const checks = docChecks[o.id] || {}, vistos = new Set(), lista = [];
+  docsPreview(o.documentos).forEach((d, i)=>{
+    if(ckRemovido(o.id, d)) return;
+    const chave = chaveCertidaoDoItem(d, o), a = chave && certArqInfo(chave);
+    if(!a || !a.path || vistos.has(a.path)) return;
+    vistos.add(a.path);
+    lista.push({ texto: d, path: a.path, ext: (String(a.path).split('.').pop() || 'pdf').toLowerCase(), original: a.nome || '' });
+  });
+  return lista;
+}
+async function baixarDocsEdital(oid){
+  const o = oportunidades.find(x=>x.id === oid);
+  if(!o || !userProfile || !_sb){ toast('Entre na sua conta para baixar os documentos.'); return; }
+  if(!ehPro()){ toast('Baixar os documentos é um recurso do Plano Transformare Pro.'); return; }
+  const arqs = docsAnexadosDoEdital(o);
+  if(!arqs.length){ toast('Ainda não há arquivos anexados neste checklist. Anexe os documentos e tente de novo.'); return; }
+  const r = checklistResumo(o);
+  const n = arqs.length + (arqs.length === 1 ? ' arquivo anexado' : ' arquivos anexados');
+  // Aviso 1: checklist ainda incompleto → pergunta se quer baixar mesmo assim
+  // Aviso 2: checklist 100% → lembra de revisar a documentação exigida no edital de credenciamento
+  if(r && r.total && r.done >= r.total){
+    if(!confirm('✓ Seu checklist está 100% concluído.\n\nAntes de enviar, revise a documentação exigida no edital de credenciamento: o checklist é um guia, e o que vale é o que o edital pede.\n\nBaixar agora os documentos (' + n + ')?')) return;
+  } else {
+    const prog = r && r.total ? 'Seu checklist ainda não está 100% concluído (' + r.done + ' de ' + r.total + ' documentos, ' + r.pct + '%).' : 'Seu checklist ainda não está 100% concluído.';
+    if(!confirm(prog + '\n\nDeseja baixar os documentos mesmo assim? Serão baixados ' + n + ', e os itens que faltam ficam de fora.')) return;
+  }
+  const btn = document.getElementById('btn-baixar-docs-' + oid);
+  const rotuloBtn = btn ? btn.textContent : '';
+  if(btn){ btn.disabled = true; btn.textContent = 'Preparando…'; }
+  const pasta = _nomeArquivoSeguro((o.orgao ? o.orgao + ' - ' : '') + (o.edital || 'edital'), 90) || 'Edital';
+  const usados = new Set(), pronto = []; let falhas = 0, proximo = 0;
+  const nomeUnico = (base, ext)=>{ let nm = base + '.' + ext, k = 2; while(usados.has(nm.toLowerCase())){ nm = base + ' (' + (k++) + ').' + ext; } usados.add(nm.toLowerCase()); return nm; };
+  const nomes = arqs.map((a, i)=>nomeUnico(String(i + 1).padStart(2, '0') + ' - ' + (_nomeArquivoSeguro(a.texto, 70) || 'Documento'), a.ext));
+  const trabalhar = async ()=>{
+    while(proximo < arqs.length){
+      const i = proximo++, a = arqs[i];
+      try{
+        const { data, error } = await _sb.storage.from('certidoes').createSignedUrl(a.path, 300);
+        if(error || !data || !data.signedUrl) throw new Error('url');
+        const resp = await fetch(data.signedUrl);
+        if(!resp.ok) throw new Error('http ' + resp.status);
+        pronto.push({ i, nome: pasta + '/' + nomes[i], dados: new Uint8Array(await resp.arrayBuffer()) });
+      }catch(e){ falhas++; }
+    }
+  };
+  try{
+    await Promise.all([trabalhar(), trabalhar(), trabalhar()]);
+    if(!pronto.length){ toast('Não foi possível baixar os documentos agora. Tente de novo em instantes.'); return; }
+    pronto.sort((x, y)=>x.i - y.i);
+    const blob = _zipMontar(pronto);
+    const url = URL.createObjectURL(blob), link = document.createElement('a');
+    link.href = url; link.download = pasta + '.zip'; document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url), 60000);
+    toast(falhas ? pronto.length + ' documento(s) baixado(s); ' + falhas + ' não puderam ser baixados. Tente de novo.' : 'Pronto! Baixamos ' + pronto.length + (pronto.length === 1 ? ' documento' : ' documentos') + ' na pasta "' + pasta + '" (arquivo ZIP).');
+  }catch(e){
+    toast('Não foi possível montar o arquivo agora. Tente de novo.');
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = rotuloBtn; }
+  }
+}
 // Chave da certidão correspondente a um item do checklist do edital (para ligar ao arquivo anexado)
 // Itens livres: o cliente pode ligar um botão de anexo em qualquer item do checklist (chave 'x_<hash>' do texto original)
 function certChaveLivre(texto){ const t = _chaveDoc(texto); let h = 5381; for(let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return 'x_' + h.toString(36); }
@@ -6415,6 +6507,7 @@ function openDetalhe(id){
           <div class="doc-resumo" id="hero-check-${o.id}"></div>
           ${ckBannerVersaoHTML(o)}
           <button type="button" class="btn-ghost" style="padding:5px 12px; font-size:12.5px; margin:0 0 10px;" onclick="abrirMinhasCertidoes(${o.id})" title="Ver, anexar ou trocar suas certidões salvas sem sair deste edital">📄 Minhas certidões</button>
+          ${ehPro() ? `<button type="button" class="btn-ghost" id="btn-baixar-docs-${o.id}" style="padding:5px 12px; font-size:12.5px; margin:0 0 10px;" onclick="baixarDocsEdital(${o.id})" title="Baixa todos os arquivos anexados neste checklist em uma pasta (arquivo ZIP) com o nome do edital">⬇ Baixar todos os documentos</button>` : ''}
           ${(o.origemSupabase && typeof adminAuthed !== 'undefined' && adminAuthed) ? '<div id="pasta-edital-' + o.id + '"></div>' : ''}
           ${(()=>{ const docsVisiveis = docsPreview(o.documentos); const ocultos = o.documentos.length - docsVisiveis.length; return `
           <div id="doc-progress-${o.id}">${docProgressHTML(o.id, docsVisiveis, checks)}</div>
