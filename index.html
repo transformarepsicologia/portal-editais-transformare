@@ -5157,17 +5157,28 @@ function _zipMontar(arquivos){   // arquivos: [{ nome:'Pasta/arquivo.pdf', dados
   return new Blob([...partes, ...central, new Uint8Array(fim.buffer)], { type:'application/zip' });
 }
 function _nomeArquivoSeguro(t, max){ return String(t || '').normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/\s+/g, ' ').replace(/^[\s.-]+|[\s.-]+$/g, '').slice(0, max || 80).trim(); }
-// Arquivos anexados aos itens do checklist deste edital (um arquivo usado em vários itens entra uma vez só)
+// Arquivos anexados aos itens do checklist deste edital (um por item; repetidos são tratados em arquivosRepetidos)
 function docsAnexadosDoEdital(o){
-  const checks = docChecks[o.id] || {}, vistos = new Set(), lista = [];
+  const lista = [];
   docsPreview(o.documentos).forEach((d, i)=>{
     if(ckRemovido(o.id, d)) return;
     const chave = chaveCertidaoDoItem(d, o), a = chave && certArqInfo(chave);
-    if(!a || !a.path || vistos.has(a.path)) return;
-    vistos.add(a.path);
-    lista.push({ texto: d, path: a.path, ext: (String(a.path).split('.').pop() || 'pdf').toLowerCase(), original: a.nome || '' });
+    if(!a || !a.path) return;
+    lista.push({ texto: d, path: a.path, ext: (String(a.path).split('.').pop() || 'pdf').toLowerCase(), original: a.nome || '', tamanho: a.tamanho || 0 });
   });
   return lista;
+}
+// Repetido = o mesmo arquivo guardado ligado a mais de um item, ou arquivos com o mesmo nome e o mesmo tamanho.
+// (a descrição do item do checklist não conta: itens diferentes podem pedir documentos diferentes)
+function arquivosRepetidos(arqs){
+  const porPath = new Map(), porNome = new Map(), grupos = [];
+  arqs.forEach(a=>{
+    const kn = a.original ? _nomeArquivoSeguro(a.original, 200).toLowerCase() + '|' + a.tamanho : null;
+    let g = porPath.has(a.path) ? porPath.get(a.path) : (kn && porNome.has(kn) ? porNome.get(kn) : null);
+    if(!g){ g = []; grupos.push(g); }
+    g.push(a); porPath.set(a.path, g); if(kn) porNome.set(kn, g);
+  });
+  return grupos.filter(g=>g.length > 1);
 }
 async function baixarDocsEdital(oid){
   const o = oportunidades.find(x=>x.id === oid);
@@ -5185,22 +5196,31 @@ async function baixarDocsEdital(oid){
     const prog = r && r.total ? 'Seu checklist ainda não está 100% concluído (' + r.done + ' de ' + r.total + ' documentos, ' + r.pct + '%).' : 'Seu checklist ainda não está 100% concluído.';
     if(!confirm(prog + '\n\nDeseja baixar os documentos mesmo assim? Serão baixados ' + n + ', e os itens que faltam ficam de fora.')) return;
   }
+  // Aviso 3: arquivos repetidos → pergunta se quer baixar mesmo assim (as cópias entram no ZIP)
+  const rep = arquivosRepetidos(arqs);
+  if(rep.length){
+    const linhas = rep.slice(0, 5).map(g=>'• ' + (g[0].original || 'arquivo') + ' — nos itens: ' + g.map(x=>'"' + String(x.texto).slice(0, 50) + '"').join(', ')).join('\n');
+    if(!confirm('Encontramos arquivos repetidos neste checklist:\n\n' + linhas + (rep.length > 5 ? '\n• e mais ' + (rep.length - 5) + '…' : '') + '\n\nDeseja baixar mesmo assim? As cópias repetidas também entram na pasta.')) return;
+  }
   const btn = document.getElementById('btn-baixar-docs-' + oid);
   const rotuloBtn = btn ? btn.textContent : '';
   if(btn){ btn.disabled = true; btn.textContent = 'Preparando…'; }
   const pasta = _nomeArquivoSeguro((o.orgao ? o.orgao + ' - ' : '') + (o.edital || 'edital'), 90) || 'Edital';
-  const usados = new Set(), pronto = []; let falhas = 0, proximo = 0;
+  const usados = new Set(), pronto = [], cache = new Map(); let falhas = 0, proximo = 0;
   const nomeUnico = (base, ext)=>{ let nm = base + '.' + ext, k = 2; while(usados.has(nm.toLowerCase())){ nm = base + ' (' + (k++) + ').' + ext; } usados.add(nm.toLowerCase()); return nm; };
   const nomes = arqs.map((a, i)=>nomeUnico(String(i + 1).padStart(2, '0') + ' - ' + (_nomeArquivoSeguro(a.texto, 70) || 'Documento'), a.ext));
   const trabalhar = async ()=>{
     while(proximo < arqs.length){
       const i = proximo++, a = arqs[i];
       try{
-        const { data, error } = await _sb.storage.from('certidoes').createSignedUrl(a.path, 300);
-        if(error || !data || !data.signedUrl) throw new Error('url');
-        const resp = await fetch(data.signedUrl);
-        if(!resp.ok) throw new Error('http ' + resp.status);
-        pronto.push({ i, nome: pasta + '/' + nomes[i], dados: new Uint8Array(await resp.arrayBuffer()) });
+        if(!cache.has(a.path)) cache.set(a.path, (async ()=>{
+          const { data, error } = await _sb.storage.from('certidoes').createSignedUrl(a.path, 300);
+          if(error || !data || !data.signedUrl) throw new Error('url');
+          const resp = await fetch(data.signedUrl);
+          if(!resp.ok) throw new Error('http ' + resp.status);
+          return new Uint8Array(await resp.arrayBuffer());
+        })());
+        pronto.push({ i, nome: pasta + '/' + nomes[i], dados: await cache.get(a.path) });
       }catch(e){ falhas++; }
     }
   };
