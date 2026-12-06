@@ -15135,7 +15135,7 @@ async function dashCarregar(){
   const box = document.getElementById('dash-conteudo'); if(!box || !_sb) return;
   const dias = Number((document.getElementById('dash-dias')||{}).value) || 14;
   box.innerHTML = '<p class="section-sub">Carregando...</p>';
-  const { data: r, error } = await _sb.rpc('admin_dashboard', { p_dias: dias });
+  const [{ data: r, error }, { data: r24 }] = await Promise.all([_sb.rpc('admin_dashboard', { p_dias: dias }), _sb.rpc('admin_dashboard_24h')]);
   if(error || !r){ box.innerHTML = '<p class="section-sub">Não foi possível carregar o dashboard'+(error?': '+esc(error.message):'')+'.</p>'; return; }
   const q = document.getElementById('dash-quando'); if(q) q.textContent = 'Atualizado '+_dashData(r.gerado_em);
   const sit = (r.editais && r.editais.por_situacao) || {};
@@ -15168,6 +15168,25 @@ async function dashCarregar(){
   h += _dashLinha(_dashNivel(cr.ultimo_criado, 24, 72), 'Credenciamentos encontrados', 'Último encontrado: '+_dashHa(cr.ultimo_criado)+' · '+_dashNum(cr.novos_24h)+' nas últimas 24h · '+_dashNum(cr.pendentes)+' aguardando revisão');
   h += _dashLinha(_dashNivel(pg.ultimo_criado, 72, 168), 'Pregões dos monitores', 'Último pregão novo: '+_dashHa(pg.ultimo_criado)+' · '+_dashNum(pg.novos_24h)+' nas últimas 24h (é normal ter dias sem pregão novo)');
   h += '</div>';
+
+  // ---- Últimas 24 horas ----
+  if(r24){
+    const e24 = r24.editais || {}, c24 = r24.credenciamentos || {}, p24 = r24.pregoes || {}, u24 = r24.usuarios || {}, v24 = r24.visitas || {}, b24 = r24.buscas || {};
+    const saldo = (Number(e24.entraram)||0) - (Number(e24.saiu_prazo)||0);
+    h += '<div class="section-title" style="font-size:15px;">Últimas 24 horas</div><div class="dash-grid">';
+    h += _dashCard(_dashNum(e24.entraram), 'Editais que entraram', 'publicados no catálogo');
+    h += _dashCard(_dashNum(e24.saiu_prazo), 'Editais que saíram', 'prazo venceu ontem · '+_dashNum(e24.vencem_hoje)+' vencem hoje');
+    h += _dashCard((saldo>0?'+':'')+_dashNum(saldo), 'Saldo do catálogo', 'entraram − saíram por prazo');
+    h += _dashCard(_dashNum(e24.atualizados_pncp), 'Editais com mudança no PNCP', 'prazo, abertura ou situação');
+    h += _dashCard(_dashNum(c24.encontrados), 'Credenciamentos encontrados', _dashNum(c24.aguardando)+' aguardando revisão');
+    h += _dashCard(_dashNum(c24.aprovados)+' / '+_dashNum(c24.rejeitados), 'Revisados: aprovados / rejeitados');
+    h += _dashCard(_dashNum(p24.novos), 'Pregões novos');
+    h += _dashCard(_dashNum(u24.novos), 'Novos usuários', _dashNum(u24.ativos)+' usuários ativos');
+    h += _dashCard(_dashNum(v24.total), 'Visitas', _dashNum(v24.logadas)+' logadas · '+_dashNum(v24.minutos)+' min de uso');
+    h += _dashCard(_dashNum(v24.aberturas_edital), 'Editais abertos pelos visitantes');
+    h += _dashCard(_dashNum(b24.ok)+' / '+_dashNum(b24.instavel)+' / '+_dashNum(b24.indisponivel), 'Buscas PNCP: ok / instável / fora do ar');
+    h += '</div>';
+  }
 
   // ---- Números ----
   h += '<div class="section-title" style="font-size:15px;">Editais</div><div class="dash-grid">';
