@@ -1627,6 +1627,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
 
 <!-- ===================== EDITAIS ===================== -->
 <section class="view" id="view-editais">
+  <button class="back-link voltar-tela" type="button" onclick="voltarTela()">← Voltar</button>
   <div class="page-head">
     <span class="eyebrow">Banco de dados</span>
     <h2>Editais e credenciamentos</h2>
@@ -1773,6 +1774,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
 
 <!-- ===================== MINHA CONTA ===================== -->
 <section class="view" id="view-minha-conta">
+  <button class="back-link voltar-tela" type="button" onclick="voltarTela()">← Voltar</button>
   <div class="page-head"><span class="eyebrow">Minha área</span><h2>Minha conta</h2><p>Seu perfil, suas preferências e suas oportunidades.</p><p style="margin-top:8px;">Mantenha seus dados profissionais e suas preferências atualizados para encontrar oportunidades mais alinhadas aos seus interesses.</p></div>
   <div id="minha-conta-content"></div>
   <div class="conta-sino" id="conta-sino">
@@ -1784,6 +1786,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
 
 <!-- ===================== MEUS PREGÕES (monitor pessoal) ===================== -->
 <section class="view" id="view-pregoes">
+  <button class="back-link voltar-tela" type="button" onclick="voltarTela()">← Voltar</button>
   <div class="page-head"><span class="eyebrow">Minha área</span><h2>Minha busca de pregão</h2><p>Aqui você define onde e o que buscamos. Os pregões que combinam com o seu perfil aparecem em Minha conta, junto com os editais aderentes, com a etiqueta roxa e o botão Pregões.</p></div>
   <button type="button" class="btn-ghost" onclick="nav('minha-conta')" style="margin-bottom:12px;">← Voltar à minha conta</button>
   <div id="pregoes-usuario"></div>
@@ -1791,6 +1794,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
 
 <!-- ===================== POLÍTICA DE PRIVACIDADE E SEGURANÇA ===================== -->
 <section class="view" id="view-privacidade">
+  <button class="back-link voltar-tela" type="button" onclick="voltarTela()">← Voltar</button>
   <div class="page-head"><span class="eyebrow">LGPD</span><h2>Política de Privacidade e Segurança</h2><p>Versão 1.0 — vigente desde 4 de outubro de 2026.</p></div>
   <div class="politica">
     <p>Esta política explica como a <strong>Transformare Psicologia &amp; Projetos</strong> ("Transformare", "nós") coleta, usa, guarda e protege os dados pessoais de quem usa o <strong>Portal de Editais / Radar Transformare</strong> ("Portal"), em conformidade com a Lei Geral de Proteção de Dados Pessoais (Lei nº 13.709/2018 — LGPD).</p>
@@ -1873,6 +1877,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
 
 <!-- ===================== SOBRE ===================== -->
 <section class="view" id="view-sobre">
+  <button class="back-link voltar-tela" type="button" onclick="voltarTela()">← Voltar</button>
   <div class="sobre-grid">
   <div class="sobre-texto" style="font-size:14.5px; line-height:1.6; color:var(--ink-muted);">
     <div class="page-head"><span class="eyebrow">Sobre o Radar</span><h2>O edital é só o começo</h2></div>
@@ -1898,6 +1903,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
 
 <!-- ===================== PLANOS ===================== -->
 <section class="view" id="view-planos">
+  <button class="back-link voltar-tela" type="button" onclick="voltarTela()">← Voltar</button>
   <div class="pl-wrap">
     <div class="pl-head">
       <div class="pl-eyebrow"><span></span>PLANOS<span></span></div>
@@ -1947,6 +1953,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
 
 <!-- ===================== LOGIN ===================== -->
 <section class="view" id="view-login">
+  <button class="back-link voltar-tela" type="button" onclick="voltarTela()">← Voltar</button>
   <div class="page-head auth-head"><span class="eyebrow">Acesso</span><h2>Entrar</h2><p>Acompanhe seus editais favoritos, alertas e oportunidades de credenciamento em um só lugar.</p></div>
   <div class="form-card auth-card">
     <div class="form-row"><label>E-mail</label><input type="email" id="login-email" placeholder="seu@email.com" autocomplete="email"></div>
@@ -1962,6 +1969,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
 
 <!-- ===================== CADASTRO ===================== -->
 <section class="view" id="view-cadastro">
+  <button class="back-link voltar-tela" type="button" onclick="voltarTela()">← Voltar</button>
   <div class="page-head"><span class="eyebrow">Nova conta</span><h2>Criar minha conta</h2><p>Dois passos rápidos: seu acesso e seus dados de contato. O perfil profissional você completa depois.</p></div>
   <div class="form-card" style="max-width:520px;">
     <div id="cad-etapa-1">
@@ -2112,6 +2120,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
 
 <!-- ===================== ADMIN ===================== -->
 <section class="view" id="view-admin-login">
+  <button class="back-link voltar-tela" type="button" onclick="voltarTela()">← Voltar</button>
   <div class="page-head"><span class="eyebrow">Área restrita</span><h2>Acesso administrativo</h2></div>
   <div class="form-card">
     <div class="form-row"><label>E-mail</label><input type="email" id="admin-email-input" placeholder="seu@email.com" autocomplete="username"></div>
@@ -2123,6 +2132,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
 </section>
 
 <section class="view" id="view-admin-reset-senha">
+  <button class="back-link voltar-tela" type="button" onclick="voltarTela()">← Voltar</button>
   <div class="page-head"><span class="eyebrow">Área restrita</span><h2>Definir nova senha</h2></div>
   <div class="form-card">
     <div class="form-row"><label>Nova senha (mín. 8, com letras e números)</label><input type="password" id="admin-recovery-pass" autocomplete="new-password"></div>
@@ -2133,6 +2143,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
 </section>
 
 <section class="view" id="view-admin">
+  <button class="back-link voltar-tela" type="button" onclick="voltarTela()">← Voltar</button>
   <div class="page-head"><span class="eyebrow">Área administrativa</span><h2>Painel administrativo</h2></div>
   <div style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;">
     <button class="btn-ghost" onclick="adminRequestOwnPasswordReset()">Redefinir minha senha</button>
@@ -4069,7 +4080,24 @@ function nav(view){
   if(view === 'certidoes'){ renderCertidoes(); atualizarVoltarPerfil(); }
   if(view !== 'perfil' && view !== 'certidoes'){ perfilOrigem = null; const f = document.getElementById('perfil-voltar-flut'); if(f) f.style.display = 'none'; }
   if(view === 'admin-login'){ const i=document.getElementById('admin-email-input'); if(i) setTimeout(()=>i.focus(),50); }
+  if(typeof currentView !== 'undefined' && currentView && currentView !== view && !['detalhe','admin-login','admin-reset-senha'].includes(currentView)){
+    if(_histTelas[_histTelas.length-1] !== currentView) _histTelas.push(currentView);
+    if(_histTelas.length > 30) _histTelas.shift();
+  }
   currentView = view;
+}
+// Botão "← Voltar" das telas: volta para a tela anterior (ou para o início, se não houver).
+const _histTelas = [];
+function voltarTela(){
+  let alvo = null;
+  while(_histTelas.length){
+    const v = _histTelas.pop();
+    if(v && v !== currentView && document.getElementById('view-' + v)){ alvo = v; break; }
+  }
+  const saindo = currentView;
+  nav(alvo || 'home');
+  // nav() empilha a tela de onde saímos; tira para o "Voltar" não ficar indo e voltando
+  if(_histTelas.length && _histTelas[_histTelas.length-1] === saindo) _histTelas.pop();
 }
 
 /* Olho para mostrar/ocultar a senha em todos os campos de senha */
