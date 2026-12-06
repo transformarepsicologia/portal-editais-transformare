@@ -5248,9 +5248,9 @@ function _emailBancaBotao(oid, texto, desabilitar){
   const b = document.getElementById('btn-email-docs-' + oid);
   if(b){ b.textContent = texto; b.disabled = !!desabilitar; }
 }
-function _emailBancaRascunhoSimples(m, n){
+function _emailBancaRascunhoSimples(m, n, motivo){
   // Plano B (aparelho sem compartilhamento de arquivos): abre o rascunho só com o texto; o usuário anexa a pasta baixada.
-  if(!confirm('Este aparelho não permite anexar os arquivos automaticamente.\n\nVou abrir o rascunho com o título e o texto' + (n ? ' (lista de ' + n + ' documentos)' : '') + '. Depois use "⬇ Baixar todos os documentos" e anexe os arquivos antes de enviar.\n\nAbrir o rascunho?')) return;
+  if(!confirm('Este aparelho/navegador não permitiu anexar os arquivos automaticamente' + (motivo ? ' (' + motivo + ')' : '') + '.\n\nVou abrir o rascunho com o título e o texto' + (n ? ' (lista de ' + n + ' documentos)' : '') + '. Depois use "⬇ Baixar todos os documentos" e anexe os arquivos antes de enviar.\n\nAbrir o rascunho?')) return;
   window.location.href = 'mailto:' + m.para + '?subject=' + encodeURIComponent(m.assunto) + '&body=' + encodeURIComponent(m.corpo).replace(/%0A/g, '%0D%0A');
 }
 async function enviarEmailBanca(oid){
@@ -5280,12 +5280,15 @@ async function enviarEmailBanca(oid){
     if(!confirm('Seu checklist ainda não está 100% concluído (' + r.done + ' de ' + r.total + ' documentos, ' + r.pct + '%).\n\nDeseja criar o e-mail mesmo assim? Só os documentos já anexados entram.')) return;
   }
   const m = _montarEmailBanca(o, arqs);
-  if(!navigator.share || !navigator.canShare){ _emailBancaRascunhoSimples(m, arqs.length); return; }
+  if(!window.isSecureContext || !navigator.share || !navigator.canShare){
+    _emailBancaRascunhoSimples(m, arqs.length, 'o navegador não tem o compartilhamento de arquivos' + (/FBAN|FBAV|Instagram|WhatsApp|Line|wv\)/i.test(navigator.userAgent) ? ' — você parece estar num navegador interno de outro app; abra o Radar no Chrome' : ''));
+    return;
+  }
 
   // Passo 1: busca os arquivos guardados e monta os anexos
   _emailBancaBotao(oid, 'Preparando anexos…', true);
   try{
-    const cache = new Map(); const files = new Array(arqs.length); let proximo = 0, total = 0;
+    const cache = new Map(); let files = new Array(arqs.length); let proximo = 0, total = 0;
     const buscar = async a=>{
       if(!cache.has(a.path)) cache.set(a.path, (async ()=>{
         const { data, error } = await _sb.storage.from('certidoes').createSignedUrl(a.path, 300);
@@ -5310,7 +5313,18 @@ async function enviarEmailBanca(oid){
       alert('Os anexos somam ' + (total / 1048576).toFixed(1).replace('.', ',') + ' MB, acima do limite de e-mail (cerca de 20 MB). Reduza ou comprima os arquivos e tente de novo.');
       return;
     }
-    if(!navigator.canShare({ files })){ _emailBancaBotao(oid, rotulo, false); _emailBancaRascunhoSimples(m, arqs.length); return; }
+    let envio = files, fora = [];
+    if(!navigator.canShare({ files: envio })){
+      envio = files.filter(f=>navigator.canShare({ files: [f] }));
+      fora = files.filter(f=>!envio.includes(f));
+    }
+    if(!envio.length || !navigator.canShare({ files: envio })){
+      _emailBancaBotao(oid, rotulo, false);
+      _emailBancaRascunhoSimples(m, arqs.length, 'o aparelho recusou os tipos de arquivo: ' + [...new Set(files.map(f=>f.type || 'sem tipo'))].join(', '));
+      return;
+    }
+    if(fora.length) alert('Atenção: ' + fora.length + (fora.length === 1 ? ' arquivo não pôde' : ' arquivos não puderam') + ' ser anexado(s) por este aparelho e ficará(ão) de fora:\n' + fora.map(f=>'• ' + f.name).join('\n') + '\n\nAnexe-os depois com "⬇ Baixar todos os documentos".');
+    files = envio;
     _emailPronto[oid] = { files, m };
     _emailBancaBotao(oid, '✉ Abrir e-mail com ' + files.length + (files.length === 1 ? ' anexo' : ' anexos') + ' (toque de novo)', false);
     toast('Anexos prontos. Toque em "Abrir e-mail com anexos" e escolha o Gmail.');
