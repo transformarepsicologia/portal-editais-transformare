@@ -5220,25 +5220,21 @@ function arquivosRepetidos(arqs){
   });
   return grupos.filter(g=>g.length > 1);
 }
-// Rascunho de e-mail para a banca/comissão: abre o app de e-mail do usuário já preenchido (destinatário, título e texto).
-// O e-mail não permite anexar arquivos automaticamente: o usuário baixa a pasta e anexa os arquivos antes de enviar.
-function enviarEmailBanca(oid){
-  const o = oportunidades.find(x=>x.id === oid);
-  if(!o || !userProfile){ toast('Entre na sua conta para enviar por e-mail.'); return; }
-  if(!ehPro()){ toast('Enviar por e-mail é um recurso do Plano Transformare Pro.'); return; }
-  const arqs = docsAnexadosDoEdital(o);
-  if(!arqs.length){ toast('Ainda não há arquivos anexados neste checklist. Anexe os documentos e tente de novo.'); return; }
-  const r = checklistResumo(o);
-  if(r && r.total && r.done < r.total){
-    if(!confirm('Seu checklist ainda não está 100% concluído (' + r.done + ' de ' + r.total + ' documentos, ' + r.pct + '%).\n\nDeseja criar o e-mail mesmo assim? Só os documentos já anexados entram na lista.')) return;
-  }
+// E-mail para a banca/comissão COM os arquivos anexados.
+// Um site não consegue criar rascunho com anexos direto no Gmail; o caminho que funciona é o menu "Compartilhar" do aparelho
+// (Android, Chromebook e iPhone): ele abre o app de e-mail já com título, texto e os arquivos anexados.
+// Passo 1 (1º toque): prepara os arquivos. Passo 2 (2º toque): abre o compartilhamento (precisa ser um toque do usuário).
+const _emailPronto = {};
+const _mimeDoc = ext => ({ pdf:'application/pdf', jpg:'image/jpeg', jpeg:'image/jpeg', png:'image/png' }[ext] || 'application/octet-stream');
+function _montarEmailBanca(o, arqs){
   const para = String(o.emailInscricao || '').split(/[;,\s]+/).filter(x=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)).join(',');
   const nome = userProfile.nome || '';
   const profs = (userProfile.profs || []).filter(p=>!(o.profissoes || []).length || (o.profissoes || []).map(profNorm).includes(profNorm(p)));
   const profTxt = (profs.length ? profs : (userProfile.profs || [])).join(' / ');
   const local = [o.cidade, o.uf].filter(Boolean).join('/');
+  const nomes = arqs.map((a, i)=>String(i + 1).padStart(2, '0') + ' - ' + (_nomeArquivoSeguro(a.texto, 70) || 'Documento') + '.' + a.ext);
   const assunto = 'Credenciamento – ' + (o.edital || 'edital') + (o.orgao ? ' – ' + o.orgao : '') + (nome ? ' – ' + nome : '') + (profTxt ? ' (' + profTxt + ')' : '');
-  const lista = arqs.map((a, i)=>(i + 1) + '. ' + (String(a.texto).replace(/\s+/g, ' ').trim().slice(0, 110)) + ' (' + String(i + 1).padStart(2, '0') + ' - ' + (_nomeArquivoSeguro(a.texto, 70) || 'Documento') + '.' + a.ext + ')').join('\n');
+  const lista = arqs.map((a, i)=>(i + 1) + '. ' + String(a.texto).replace(/\s+/g, ' ').trim().slice(0, 110)).join('\n');
   const assin = [nome, profTxt, userProfile.registro ? 'Registro: ' + userProfile.registro : '', userProfile.whatsapp ? 'WhatsApp: ' + userProfile.whatsapp : '', userProfile.email].filter(Boolean).join('\n');
   const corpo = 'Prezados(as) membros da Comissão de Credenciamento / Banca Avaliadora,\n\n'
     + 'Meu nome é ' + (nome || '[seu nome]') + (profTxt ? ', ' + profTxt : '') + '. Venho, por meio deste, apresentar minha documentação para habilitação no ' + (o.edital || 'edital de credenciamento')
@@ -5246,11 +5242,82 @@ function enviarEmailBanca(oid){
     + 'Seguem em anexo os documentos:\n' + lista + '\n\n'
     + 'Coloco-me à disposição para esclarecimentos e para complementar qualquer informação ou documento que a Comissão julgar necessário.\n\n'
     + 'Atenciosamente,\n' + assin;
-  const aviso = (para ? '' : 'Este edital não informa um e-mail de inscrição: preencha o destinatário no rascunho.\n\n')
-    + 'O rascunho vai abrir no seu aplicativo de e-mail com o título, o texto e a lista de ' + arqs.length + (arqs.length === 1 ? ' documento' : ' documentos') + '.\n'
-    + 'Atenção: o e-mail não anexa arquivos automaticamente. Use "⬇ Baixar todos os documentos" e anexe os arquivos antes de enviar.\n\nAbrir o rascunho agora?';
-  if(!confirm(aviso)) return;
-  window.location.href = 'mailto:' + para + '?subject=' + encodeURIComponent(assunto) + '&body=' + encodeURIComponent(corpo).replace(/%0A/g, '%0D%0A');
+  return { para, assunto, corpo, nomes };
+}
+function _emailBancaBotao(oid, texto, desabilitar){
+  const b = document.getElementById('btn-email-docs-' + oid);
+  if(b){ b.textContent = texto; b.disabled = !!desabilitar; }
+}
+function _emailBancaRascunhoSimples(m, n){
+  // Plano B (aparelho sem compartilhamento de arquivos): abre o rascunho só com o texto; o usuário anexa a pasta baixada.
+  if(!confirm('Este aparelho não permite anexar os arquivos automaticamente.\n\nVou abrir o rascunho com o título e o texto' + (n ? ' (lista de ' + n + ' documentos)' : '') + '. Depois use "⬇ Baixar todos os documentos" e anexe os arquivos antes de enviar.\n\nAbrir o rascunho?')) return;
+  window.location.href = 'mailto:' + m.para + '?subject=' + encodeURIComponent(m.assunto) + '&body=' + encodeURIComponent(m.corpo).replace(/%0A/g, '%0D%0A');
+}
+async function enviarEmailBanca(oid){
+  const o = oportunidades.find(x=>x.id === oid);
+  if(!o || !userProfile){ toast('Entre na sua conta para enviar por e-mail.'); return; }
+  if(!ehPro()){ toast('Enviar por e-mail é um recurso do Plano Transformare Pro.'); return; }
+  const rotulo = '✉ Enviar por e-mail';
+
+  // Passo 2: arquivos já preparados → abre o compartilhamento com os anexos
+  const pronto = _emailPronto[oid];
+  if(pronto){
+    delete _emailPronto[oid];
+    _emailBancaBotao(oid, rotulo, false);
+    try{
+      if(pronto.m.para && navigator.clipboard){ try{ navigator.clipboard.writeText(pronto.m.para); toast('E-mail da banca copiado: ' + pronto.m.para + ' (cole no campo "Para")'); }catch(e){} }
+      await navigator.share({ files: pronto.files, title: pronto.m.assunto, text: pronto.m.corpo });
+    }catch(e){
+      if(e && e.name !== 'AbortError') toast('Não foi possível abrir o compartilhamento. Use "⬇ Baixar todos os documentos" e anexe os arquivos no e-mail.');
+    }
+    return;
+  }
+
+  const arqs = docsAnexadosDoEdital(o);
+  if(!arqs.length){ toast('Ainda não há arquivos anexados neste checklist. Anexe os documentos e tente de novo.'); return; }
+  const r = checklistResumo(o);
+  if(r && r.total && r.done < r.total){
+    if(!confirm('Seu checklist ainda não está 100% concluído (' + r.done + ' de ' + r.total + ' documentos, ' + r.pct + '%).\n\nDeseja criar o e-mail mesmo assim? Só os documentos já anexados entram.')) return;
+  }
+  const m = _montarEmailBanca(o, arqs);
+  if(!navigator.share || !navigator.canShare){ _emailBancaRascunhoSimples(m, arqs.length); return; }
+
+  // Passo 1: busca os arquivos guardados e monta os anexos
+  _emailBancaBotao(oid, 'Preparando anexos…', true);
+  try{
+    const cache = new Map(); const files = new Array(arqs.length); let proximo = 0, total = 0;
+    const buscar = async a=>{
+      if(!cache.has(a.path)) cache.set(a.path, (async ()=>{
+        const { data, error } = await _sb.storage.from('certidoes').createSignedUrl(a.path, 300);
+        if(error || !data || !data.signedUrl) throw new Error('url');
+        const resp = await fetch(data.signedUrl);
+        if(!resp.ok) throw new Error('http ' + resp.status);
+        return await resp.arrayBuffer();
+      })());
+      return cache.get(a.path);
+    };
+    const trabalhar = async ()=>{
+      while(proximo < arqs.length){
+        const i = proximo++, a = arqs[i];
+        const buf = await buscar(a);
+        total += buf.byteLength;
+        files[i] = new File([buf], m.nomes[i], { type: _mimeDoc(a.ext) });
+      }
+    };
+    await Promise.all([trabalhar(), trabalhar(), trabalhar()]);
+    if(total > 20 * 1024 * 1024){
+      _emailBancaBotao(oid, rotulo, false);
+      alert('Os anexos somam ' + (total / 1048576).toFixed(1).replace('.', ',') + ' MB, acima do limite de e-mail (cerca de 20 MB). Reduza ou comprima os arquivos e tente de novo.');
+      return;
+    }
+    if(!navigator.canShare({ files })){ _emailBancaBotao(oid, rotulo, false); _emailBancaRascunhoSimples(m, arqs.length); return; }
+    _emailPronto[oid] = { files, m };
+    _emailBancaBotao(oid, '✉ Abrir e-mail com ' + files.length + (files.length === 1 ? ' anexo' : ' anexos') + ' (toque de novo)', false);
+    toast('Anexos prontos. Toque em "Abrir e-mail com anexos" e escolha o Gmail.');
+  }catch(e){
+    _emailBancaBotao(oid, rotulo, false);
+    toast('Não consegui preparar os anexos. Tente de novo ou use "⬇ Baixar todos os documentos".');
+  }
 }
 async function baixarDocsEdital(oid){
   const o = oportunidades.find(x=>x.id === oid);
