@@ -5220,6 +5220,38 @@ function arquivosRepetidos(arqs){
   });
   return grupos.filter(g=>g.length > 1);
 }
+// Rascunho de e-mail para a banca/comissão: abre o app de e-mail do usuário já preenchido (destinatário, título e texto).
+// O e-mail não permite anexar arquivos automaticamente: o usuário baixa a pasta e anexa os arquivos antes de enviar.
+function enviarEmailBanca(oid){
+  const o = oportunidades.find(x=>x.id === oid);
+  if(!o || !userProfile){ toast('Entre na sua conta para enviar por e-mail.'); return; }
+  if(!ehPro()){ toast('Enviar por e-mail é um recurso do Plano Transformare Pro.'); return; }
+  const arqs = docsAnexadosDoEdital(o);
+  if(!arqs.length){ toast('Ainda não há arquivos anexados neste checklist. Anexe os documentos e tente de novo.'); return; }
+  const r = checklistResumo(o);
+  if(r && r.total && r.done < r.total){
+    if(!confirm('Seu checklist ainda não está 100% concluído (' + r.done + ' de ' + r.total + ' documentos, ' + r.pct + '%).\n\nDeseja criar o e-mail mesmo assim? Só os documentos já anexados entram na lista.')) return;
+  }
+  const para = String(o.emailInscricao || '').split(/[;,\s]+/).filter(x=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x)).join(',');
+  const nome = userProfile.nome || '';
+  const profs = (userProfile.profs || []).filter(p=>!(o.profissoes || []).length || (o.profissoes || []).map(profNorm).includes(profNorm(p)));
+  const profTxt = (profs.length ? profs : (userProfile.profs || [])).join(' / ');
+  const local = [o.cidade, o.uf].filter(Boolean).join('/');
+  const assunto = 'Credenciamento – ' + (o.edital || 'edital') + (o.orgao ? ' – ' + o.orgao : '') + (nome ? ' – ' + nome : '') + (profTxt ? ' (' + profTxt + ')' : '');
+  const lista = arqs.map((a, i)=>(i + 1) + '. ' + (String(a.texto).replace(/\s+/g, ' ').trim().slice(0, 110)) + ' (' + String(i + 1).padStart(2, '0') + ' - ' + (_nomeArquivoSeguro(a.texto, 70) || 'Documento') + '.' + a.ext + ')').join('\n');
+  const assin = [nome, profTxt, userProfile.registro ? 'Registro: ' + userProfile.registro : '', userProfile.whatsapp ? 'WhatsApp: ' + userProfile.whatsapp : '', userProfile.email].filter(Boolean).join('\n');
+  const corpo = 'Prezados(as) membros da Comissão de Credenciamento / Banca Avaliadora,\n\n'
+    + 'Meu nome é ' + (nome || '[seu nome]') + (profTxt ? ', ' + profTxt : '') + '. Venho, por meio deste, apresentar minha documentação para habilitação no ' + (o.edital || 'edital de credenciamento')
+    + (o.orgao ? ' do(a) ' + o.orgao : '') + (local ? ' (' + local + ')' : '') + (o.objeto ? ', cujo objeto é: ' + String(o.objeto).replace(/\s+/g, ' ').trim().slice(0, 300) : '') + '.\n\n'
+    + 'Seguem em anexo os documentos:\n' + lista + '\n\n'
+    + 'Coloco-me à disposição para esclarecimentos e para complementar qualquer informação ou documento que a Comissão julgar necessário.\n\n'
+    + 'Atenciosamente,\n' + assin;
+  const aviso = (para ? '' : 'Este edital não informa um e-mail de inscrição: preencha o destinatário no rascunho.\n\n')
+    + 'O rascunho vai abrir no seu aplicativo de e-mail com o título, o texto e a lista de ' + arqs.length + (arqs.length === 1 ? ' documento' : ' documentos') + '.\n'
+    + 'Atenção: o e-mail não anexa arquivos automaticamente. Use "⬇ Baixar todos os documentos" e anexe os arquivos antes de enviar.\n\nAbrir o rascunho agora?';
+  if(!confirm(aviso)) return;
+  window.location.href = 'mailto:' + para + '?subject=' + encodeURIComponent(assunto) + '&body=' + encodeURIComponent(corpo).replace(/%0A/g, '%0D%0A');
+}
 async function baixarDocsEdital(oid){
   const o = oportunidades.find(x=>x.id === oid);
   if(!o || !userProfile || !_sb){ toast('Entre na sua conta para baixar os documentos.'); return; }
@@ -6591,6 +6623,7 @@ function openDetalhe(id){
           ${ckBannerVersaoHTML(o)}
           <button type="button" class="btn-ghost" style="padding:5px 12px; font-size:12.5px; margin:0 0 10px;" onclick="abrirMinhasCertidoes(${o.id})" title="Ver, anexar ou trocar suas certidões salvas sem sair deste edital">📄 Minhas certidões</button>
           ${ehPro() ? `<button type="button" class="btn-ghost" id="btn-baixar-docs-${o.id}" style="padding:5px 12px; font-size:12.5px; margin:0 0 10px;" onclick="baixarDocsEdital(${o.id})" title="Baixa todos os arquivos anexados neste checklist em uma pasta (arquivo ZIP) com o nome do edital">⬇ Baixar todos os documentos</button>` : ''}
+          ${ehPro() ? `<button type="button" class="btn-ghost" id="btn-email-docs-${o.id}" style="padding:5px 12px; font-size:12.5px; margin:0 0 10px;" onclick="enviarEmailBanca(${o.id})" title="Abre um rascunho de e-mail para a banca avaliadora, com os dados do edital e a lista dos documentos já anexados">✉ Enviar por e-mail</button>` : ''}
           ${(o.origemSupabase && typeof adminAuthed !== 'undefined' && adminAuthed) ? '<div id="pasta-edital-' + o.id + '"></div>' : ''}
           ${(()=>{ const docsVisiveis = docsPreview(o.documentos); const ocultos = o.documentos.length - docsVisiveis.length; return `
           <div id="doc-progress-${o.id}">${docProgressHTML(o.id, docsVisiveis, checks)}</div>
