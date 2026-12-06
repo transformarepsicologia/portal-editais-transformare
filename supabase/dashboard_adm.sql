@@ -144,3 +144,6 @@ end;
 $$;
 revoke all on function public.admin_dashboard(integer) from public, anon;
 grant execute on function public.admin_dashboard(integer) to authenticated;
+
+-- Painel "Últimas 24 horas" do Dashboard (janela móvel de 24 h). Só o ADM consegue chamar.
+-- (A definição completa está na migração admin_dashboard_24h aplicada no Supabase.)
