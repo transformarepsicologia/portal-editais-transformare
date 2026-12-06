@@ -188,10 +188,6 @@ header.topbar{
 .doc-list li.ck-arrastando{background:rgba(45,212,191,.12); outline:1px solid var(--teal); border-radius:8px; box-shadow:0 6px 18px rgba(0,0,0,.35); position:relative; z-index:5;}
 .doc-emitir:hover{background:var(--teal); color:var(--bg);}
 body.logado .so-visitante{display:none !important;}
-.filtros-gate{display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:12px; padding:12px 14px; border:1px solid var(--teal); border-radius:12px; background:rgba(45,212,191,.08);}
-.filtros-gate strong{display:block; font-size:14px;} .filtros-gate small{display:block; color:var(--ink-muted); font-size:12.5px; margin-top:2px;}
-.filtros-gate .fg-btns{display:flex; gap:8px; flex-wrap:wrap;}
-body:not(.logado) .filter-panel .filter-row{opacity:.5; pointer-events:none; user-select:none;}
 body.pro .so-nao-pro{display:none !important;}
 .logo{display:flex; align-items:center; gap:10px; cursor:pointer;}
 .logo-mark{width:56px;height:56px; position:relative; flex-shrink:0; filter:drop-shadow(0 0 6px rgba(255,190,40,0.35));}
@@ -1640,10 +1636,6 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
   </div>
 
   <div class="filter-panel">
-    <div class="filtros-gate so-visitante">
-      <div><strong>🔒 Filtros exclusivos para quem tem cadastro</strong><small>Crie seu cadastro gratuito para filtrar por profissão, UF, modalidade e mais. A busca continua livre.</small></div>
-      <div class="fg-btns"><button class="btn-primary" onclick="nav('cadastro')">Cadastro gratuito</button><button class="btn-ghost" onclick="nav('login')">Já tenho conta</button></div>
-    </div>
     <div class="filter-row">
       <div class="filter-field"><label>Profissão</label><select id="f-prof"><option value="">Todas</option></select></div>
       <div class="filter-field filtro-oculto"><label>Tipo</label><select id="f-tipo"><option value="">Todos</option></select></div>
@@ -2738,6 +2730,18 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
 </section>
 
 </main>
+
+<div class="modal-overlay" id="filtros-cadastro-modal" style="z-index:1300;" onclick="if(event.target===this)closeModal('filtros-cadastro-modal')">
+  <div class="modal-box" style="max-width:440px; padding:22px; text-align:center;">
+    <button class="modal-close" onclick="closeModal('filtros-cadastro-modal')" aria-label="Fechar">×</button>
+    <h3 style="margin:0 0 8px;">Filtros para quem tem cadastro</h3>
+    <p style="font-size:14px; color:var(--ink-muted); line-height:1.5; margin:0 0 16px;">Crie seu cadastro gratuito para filtrar os editais por profissão, UF, modalidade e mais. A busca por texto continua livre para todos.</p>
+    <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+      <button class="btn-primary" onclick="closeModal('filtros-cadastro-modal'); nav('cadastro')">Criar cadastro gratuito</button>
+      <button class="btn-ghost" onclick="closeModal('filtros-cadastro-modal'); nav('login')">Já tenho conta</button>
+    </div>
+  </div>
+</div>
 
 <div class="modal-overlay" id="instalar-modal" style="z-index:1300;" onclick="if(event.target===this)closeModal('instalar-modal')">
   <div class="modal-box" style="max-width:440px;">
@@ -6258,6 +6262,20 @@ function applyFilters(){
 let _pagAssinaturaEd = '';
 ['f-prof','f-tipo','f-mod','f-abr','f-pub','f-uf','f-org','f-sit','f-sort'].forEach(id=>document.getElementById(id).addEventListener('change', applyFilters));
 document.getElementById('ed-search').addEventListener('input', applyFilters);
+// Visitante que tenta usar um filtro: abre o convite ao cadastro (a busca por texto segue livre).
+(function(){
+  const painel = document.querySelector('#view-editais .filter-panel .filter-row');
+  if(!painel) return;
+  const barrar = e=>{
+    if(userProfile || adminAuthed) return;
+    if(!e.target.closest('.filter-field')) return;
+    if(e.type === 'keydown' && e.key === 'Tab') return;
+    e.preventDefault(); e.stopPropagation();
+    if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    openModal('filtros-cadastro-modal');
+  };
+  ['pointerdown','mousedown','touchstart','click','keydown'].forEach(t=>painel.addEventListener(t, barrar, true));
+})();
 
 // Indicador visível de filtro/busca ativo, com "x" para limpar cada um individualmente.
 function renderFilterChips(){
