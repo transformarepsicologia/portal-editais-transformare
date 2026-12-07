@@ -4394,6 +4394,15 @@ function botaoPncpHTML(o){
   return `<a class="btn-ghost" href="${pn}" target="_blank" rel="noopener" style="display:inline-block;">Ver edital ↗</a>`;
 }
 function temPncpReal(o){ return !!(o && o.urlPncp && /pncp\.gov\.br\/app\/editais\/\d{14}\//i.test(o.urlPncp)); }
+// O WhatsApp trata sequências soltas de 11 ou 14 dígitos (CPF/CNPJ) como chave Pix e
+// adiciona o botão "Copiar chave Pix". Formatamos esses números com pontuação para evitar.
+function waSemPix(t){
+  return String(t == null ? '' : t).replace(/\d{11,}/g, m=>{
+    if(m.length === 14) return m.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5');
+    if(m.length === 11) return m.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+    return m.slice(0,6) + '.' + m.slice(6);
+  });
+}
 function shareWhatsApp(id){
   const o = oportunidades.find(x=>x.id===id);
   // Vai SÓ o link do Radar: quem recebe entra no edital por ele (?e=número abre a página do edital;
@@ -4402,9 +4411,9 @@ function shareWhatsApp(id){
   const partes = [
     `📡 *Radar Transformare — Portal de Editais*`,
     '',
-    `*${o.edital}*`,
-    o.objeto,
-    `Órgão: ${o.orgao} — ${o.uf}`,
+    `*${waSemPix(o.edital)}*`,
+    waSemPix(o.objeto),
+    `Órgão: ${waSemPix(o.orgao)} — ${o.uf}`,
     `Prazo: ${o.prazo}`,
     '',
     `👉 Veja o edital completo no Radar:`,
