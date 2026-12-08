@@ -16048,6 +16048,8 @@ async function renderCaixaEntrada(){
   const filtros = [
     ['todos','Todos', data.length],
     ['pendentes','Para revisar', pendentesArr.length],
+    ['aguardando_catalogo','🕓 Aguardando minha análise (ainda fora do catálogo)', pendentesArr.filter(i=>!i.edital_publicado_id).length],
+    ['no_catalogo','✅ Já no catálogo, sem nota', pendentesArr.filter(i=>i.edital_publicado_id).length],
     ['aguardando','✉ Aguardando resposta do órgão', aguardandoArr.length],
     ['vencidos','⏰ Prazo vencido ou perto', nVencPerto],
     ['adiados','Avaliar depois', adiadosArr.length],
@@ -16055,6 +16057,8 @@ async function renderCaixaEntrada(){
   ];
   if(!filtros.some(f=>f[0]===_cxFiltro)) _cxFiltro = 'todos';
   let dataFiltrada = _cxFiltro==='pendentes' ? porPrioridade(pendentesArr)
+    : _cxFiltro==='aguardando_catalogo' ? porPrioridade(pendentesArr.filter(i=>!i.edital_publicado_id))
+    : _cxFiltro==='no_catalogo' ? porPrioridade(pendentesArr.filter(i=>i.edital_publicado_id))
     : _cxFiltro==='aguardando' ? aguardandoArr
     : _cxFiltro==='adiados' ? porPrioridade(adiadosArr)
     : _cxFiltro==='pedidos' ? data.filter(i=>pedidosProDe(i)>0)
@@ -16096,6 +16100,21 @@ async function renderCaixaEntrada(){
   }).join('');
   lista.appendChild(chips);
   lista.appendChild(barraFiltros);
+  // Aprovação em bloco: só itens ainda pendentes / adiados (não os "aguardando resposta do órgão").
+  const idsAprovaveis = new Set(data.filter(i=>!aguardandoOrgao(i)).map(i=>i.id));
+  _cxSel.forEach(id=>{ if(!idsAprovaveis.has(id)) _cxSel.delete(id); });
+  _cxIdsFiltro = dataFiltrada.filter(i=>idsAprovaveis.has(i.id)).map(i=>i.id);
+  const nSel = _cxSel.size;
+  const nSelNovos = data.filter(i=>_cxSel.has(i.id) && !i.edital_publicado_id).length;
+  const barraSel = document.createElement('div');
+  barraSel.style.cssText = 'display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:0 0 12px; padding:8px 10px; border:1px dashed var(--teal); border-radius:10px;';
+  barraSel.innerHTML = `
+    <strong style="font-size:13px;">Aprovar em bloco</strong>
+    <button class="btn-ghost" style="font-size:12.5px; padding:5px 10px;" onclick="cxSelTodosFiltro()">☑ Selecionar os ${_cxIdsFiltro.length} do filtro</button>
+    ${nSel ? `<button class="btn-ghost" style="font-size:12.5px; padding:5px 10px;" onclick="cxLimparSel()">Limpar seleção (${nSel})</button>
+    <button class="inbox-approve" style="font-size:13px; padding:6px 12px;" onclick="cxAprovarSel()">✅ Aprovar ${nSel} selecionado(s)</button>
+    <span style="font-size:12px; color:var(--ink-muted);">${nSelNovos} entram no catálogo agora (sem nota) · ${nSel - nSelNovos} já estão no catálogo e serão marcados como revisados</span>` : '<span style="font-size:12px; color:var(--ink-muted);">Marque os cards (☐) ou selecione todos do filtro.</span>'}`;
+  lista.appendChild(barraSel);
   if(!dataFiltrada.length){
     const vazio = document.createElement('div'); vazio.className = 'empty-state'; vazio.textContent = 'Nenhum item neste filtro.'; lista.appendChild(vazio); return;
   }
@@ -16110,7 +16129,7 @@ async function renderCaixaEntrada(){
     if(aguardandoOrgao(item)){ card.style.opacity = '1'; card.style.borderLeft = '4px solid var(--teal)'; }
     card.innerHTML = `
       <summary style="cursor:pointer; list-style:none;">
-        <h5 style="display:inline; margin:0;">${esc(item.orgao || 'Órgão não identificado')} — ${esc(item.uf || '')}</h5>
+        ${idsAprovaveis.has(item.id) ? `<input type="checkbox" ${_cxSel.has(item.id) ? 'checked' : ''} title="Selecionar para aprovar em bloco" style="width:18px; height:18px; vertical-align:middle; margin-right:8px; cursor:pointer;" onclick="event.stopPropagation(); cxToggleSel(${item.id}, this.checked)">` : ''}<h5 style="display:inline; margin:0;">${esc(item.orgao || 'Órgão não identificado')} — ${esc(item.uf || '')}</h5>
         ${prioritario ? '<span class="badge-prioridade" title="Índice 5 e abrangência Nacional — avaliar com prioridade">⚡ Avaliar com prioridade</span>' : ''}
         ${badgeIndiceSugeridoHTML(item)}
         ${par ? `<span class="badge" style="background:rgba(245,158,11,.18); color:#b45309; margin-left:8px;" title="Já existe no catálogo: ${esc(par.orgao||'')} — ${esc(par.edital||'')}">⚠ Parecido com edital já cadastrado (id ${par.id})</span>` : ''}
@@ -16177,6 +16196,32 @@ async function rejeitarCredenciamento(id, motivo, motivoTags){
 // ===== Triagem: perguntar ao órgão por e-mail =====
 // O item continua com status "mais_tarde" (nada muda no banco); a marca fica no campo motivo_decisao.
 let _cxFiltro = 'todos';
+const _cxSel = new Set();
+let _cxIdsFiltro = [];
+function cxToggleSel(id, on){ on ? _cxSel.add(id) : _cxSel.delete(id); renderCaixaEntrada(); }
+function cxSelTodosFiltro(){ _cxIdsFiltro.forEach(id=>_cxSel.add(id)); renderCaixaEntrada(); }
+function cxLimparSel(){ _cxSel.clear(); renderCaixaEntrada(); }
+async function cxAprovarSel(){
+  if(!_sb || !_cxSel.size) return;
+  const itens = (_dataCaixaEntrada||[]).filter(i=>_cxSel.has(i.id));
+  const novos = itens.filter(i=>!i.edital_publicado_id), jaNoCat = itens.filter(i=>i.edital_publicado_id);
+  if(!confirm('Aprovar ' + itens.length + ' edital(is)?\n\n• ' + novos.length + ' entram agora no catálogo, SEM nota (Índice) — a nota você dá depois, no catálogo.\n• ' + jaNoCat.length + ' já estão no catálogo e serão marcados como revisados.')) return;
+  let ok = 0, falhas = [];
+  const agora = new Date().toISOString();
+  for(const it of itens){
+    let erro = null;
+    if(it.edital_publicado_id){
+      ({ error: erro } = await _sb.from('credenciamentos_pendentes').update({ status:'aprovado', revisado_em:agora, revisado_por:'admin-portal', motivo_decisao:'Revisado em bloco: já publicado no catálogo' }).eq('id', it.id));
+    } else {
+      ({ error: erro } = await _sb.rpc('aprovar_credenciamento', { p_id: it.id, p_revisor:'admin-portal', p_motivo:'Aprovado em bloco', p_edital:null, p_tipo:null, p_situacao:null, p_indice:null, p_prazo:null, p_url_oficial:null, p_url_edital:null, p_url_pncp:null, p_url_inscricao:null, p_abrangencia:null }));
+    }
+    if(erro) falhas.push((it.orgao||'item '+it.id) + ': ' + erro.message); else { ok++; _cxSel.delete(it.id); }
+  }
+  toast(ok + ' aprovado(s)' + (falhas.length ? ' · ' + falhas.length + ' com erro' : ''));
+  if(falhas.length) alert('Não consegui aprovar:\n' + falhas.slice(0,8).join('\n'));
+  renderCaixaEntrada();
+  carregarEditaisSupabase();
+}
 let _cxUF = '', _cxProf = '', _cxAnalise = '', _cxBusca = '';
 function cxSetFiltro(k, v){
   if(k==='uf') _cxUF = v; else if(k==='prof') _cxProf = v; else if(k==='analise') _cxAnalise = v; else if(k==='busca') _cxBusca = v;
@@ -16189,7 +16234,7 @@ async function cxSolicitarFiltrados(){
   const buscaN = norm(_cxBusca).trim();
   const ids = (_dataCaixaEntrada||[]).filter(i =>
     !i.analise_solicitada_em && !analiseProntaDe(i) &&
-    (_cxFiltro==='todos' || (_cxFiltro==='pendentes' ? i.status==='pendente' : _cxFiltro==='adiados' ? (i.status==='mais_tarde' && !aguardandoOrgao(i)) : _cxFiltro==='aguardando' ? aguardandoOrgao(i) : (i.status==='pendente' && (prazoJaEncerrado(i)||prazoProximo(i))))) &&
+    (_cxFiltro==='todos' || (_cxFiltro==='pendentes' ? i.status==='pendente' : _cxFiltro==='aguardando_catalogo' ? (i.status==='pendente' && !i.edital_publicado_id) : _cxFiltro==='no_catalogo' ? (i.status==='pendente' && !!i.edital_publicado_id) : _cxFiltro==='adiados' ? (i.status==='mais_tarde' && !aguardandoOrgao(i)) : _cxFiltro==='aguardando' ? aguardandoOrgao(i) : (i.status==='pendente' && (prazoJaEncerrado(i)||prazoProximo(i))))) &&
     (!_cxUF || i.uf === _cxUF) &&
     (!_cxProf || (i.profissoes_detectadas||[]).some(p=>profCanon(p)===_cxProf)) &&
     (!_cxAnalise || _cxAnalise==='sem') &&
