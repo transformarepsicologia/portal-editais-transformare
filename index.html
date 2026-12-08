@@ -2150,6 +2150,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
     <button class="admin-tab" data-tab="editais" onclick="adminTab('editais')">Editais<span class="admin-tab-badge neutral" id="tabbadge-editais" style="display:none;"></span></button>
     <button class="admin-tab" data-tab="leads" onclick="adminTab('leads')">Leads e usuários<span class="admin-tab-badge" id="tabbadge-leads" style="display:none;"></span></button>
     <button class="admin-tab" data-tab="prospeccao" onclick="adminTab('prospeccao')">Prospecção</button>
+    <button class="admin-tab" data-tab="leads2" onclick="adminTab('leads2')">Leads 2.0</button>
     <button class="admin-tab" data-tab="avisos" onclick="adminTab('avisos')">Avisos WhatsApp<span class="admin-tab-badge" id="tabbadge-avisos" style="display:none;"></span></button>
     <button class="admin-tab" data-tab="pca" onclick="adminTab('pca')">PCA (planejados)</button>
     <button class="admin-tab" data-tab="pregoes" onclick="adminTab('pregoes')">Pregões (clientes)</button>
@@ -2529,6 +2530,12 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
       <div style="overflow-x:auto;"><table class="admin-table"><thead><tr><th>Profissional</th><th>Profissão / local</th><th>Último contato</th><th>Contatos</th><th>Status</th></tr></thead><tbody id="pr-contatados-tbody"><tr><td colspan="5" style="color:var(--ink-dim);">Carregando...</td></tr></tbody></table></div>
     </details>
     <p class="section-sub" style="margin-top:10px;">Boas práticas: poucos envios por dia, uma única mensagem por contato, identifique-se e respeite o pedido de "SAIR" (marque como <em>Não contatar</em>). A lista guarda a origem de cada contato (LGPD).</p>
+  </div>
+
+  <div class="admin-tabpanel" id="admin-tab-leads2">
+    <div class="section-title" style="font-size:17px; margin-top:4px;">Leads 2.0</div>
+    <p class="section-sub">Editais que você marcou. Encontre os profissionais, confira a mensagem e envie você mesmo. Até 15 envios por dia.</p>
+    <div id="l2-box"></div>
   </div>
 
   <div class="admin-tabpanel" id="admin-tab-pregoes">
@@ -6623,7 +6630,8 @@ function openDetalhe(id){
               <h3>${o.objeto}</h3>
               <div class="detail-org">${esc(orgaoLocalTexto(o))} ${o.urlOficial ? `· <a href="${o.urlOficial}" target="_blank" rel="noopener" style="color:var(--teal); text-decoration:none;">${(o.origemSupabase || o.ehPregao) ? 'ver no PNCP' : 'site do órgão'} ↗</a>` : ''}${o.abertura && o.publicacao && o.publicacao !== 'Não informado' ? ` · divulgado em ${esc(o.publicacao)}` : ''}</div>
             </div>
-            <div style="display:flex; align-items:center; gap:10px;">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              ${(adminAuthed && !o.ehPregao) ? l2BotaoDetalhe(o.id) : ''}
               ${(adminAuthed && !o.ehPregao) ? `<button class="btn-ghost" style="font-size:12.5px; padding:8px 14px; white-space:nowrap;" onclick="editarDoDetalhe(${o.id})">✎ Editar (admin)</button><button class="btn-editar-adm" style="color:var(--teal); border-color:var(--teal);" title="Lê o edital e todos os anexos e prepara a análise pronta (use nos editais de interesse)" onclick="solicitarAnaliseEdital(${o.id})">🔎 Análise completa</button><button class="btn-ghost" style="font-size:12.5px; padding:8px 14px; white-space:nowrap; color:var(--coral); border-color:var(--coral);" onclick="abrirConfirmExclusao(${o.id})">🗑 Excluir</button>` : ''}
               <button class="fav-btn ${isFav?'active':''}" style="font-size:24px;" onclick="toggleFav(${o.id})">${isFav?'★':'☆'}</button>
             </div>
@@ -14244,8 +14252,207 @@ async function pregoesMonitorNovo(){
   toast('Monitor criado. Escolha a conta e use "Preencher pelo cadastro da conta".');
   await pregoesAdminCarregar();
 }
+/* ================= LEADS 2.0 (editais marcados -> profissionais -> mensagem manual) ================= */
+let _l2Marcados = null, _l2Aberto = null, _l2SoCidade = true, _l2Msgs = {};
+const L2_SQL = 'Falta rodar o SQL supabase/leads_2.sql no Supabase.';
+const L2_PEDIDO = 'Posso te avisar por aqui quando abrir outro edital para o seu perfil? Responda SIM para receber ou SAIR para não receber mais.';
+async function l2Marcacoes(forcar){
+  if(_l2Marcados && !forcar) return true;
+  if(!_sb) return false;
+  const { data, error } = await _sb.from('leads_editais').select('edital_id, criado_em').order('criado_em', { ascending:false });
+  if(error) return false;
+  _l2Marcados = (data || []).map(r=>Number(r.edital_id));
+  return true;
+}
+function l2BotaoDetalhe(id){
+  if(_l2Marcados === null) l2Marcacoes().then(ok=>{ if(ok) l2AtualizarBotao(id); });
+  const on = (_l2Marcados || []).includes(id);
+  return `<button type="button" id="l2-marcar-${id}" class="btn-ghost" style="font-size:12.5px; padding:8px 14px; white-space:nowrap;" onclick="l2Marcar(${id})">${on ? '✓ Nos leads' : '🎯 Marcar como lead'}</button>`;
+}
+function l2AtualizarBotao(id){ const b = document.getElementById('l2-marcar-' + id); if(b) b.textContent = (_l2Marcados || []).includes(id) ? '✓ Nos leads' : '🎯 Marcar como lead'; }
+async function l2Marcar(id){
+  if(!await l2Marcacoes()){ toast(L2_SQL); return; }
+  const on = _l2Marcados.includes(id);
+  if(on && !confirm('Tirar este edital dos leads? Os contatos e o histórico continuam guardados.')) return;
+  const { error } = on ? await _sb.from('leads_editais').delete().eq('edital_id', id) : await _sb.from('leads_editais').insert({ edital_id: id });
+  if(error){ toast('Não consegui salvar: ' + error.message); return; }
+  _l2Marcados = on ? _l2Marcados.filter(x=>x !== id) : [id, ..._l2Marcados];
+  if(on && _l2Aberto === id) _l2Aberto = null;
+  l2AtualizarBotao(id); l2Render();
+  toast(on ? 'Edital retirado dos leads' : 'Edital enviado para ADM → Leads 2.0');
+}
+async function l2Abrir(){
+  const box = document.getElementById('l2-box'); if(!box) return;
+  box.textContent = 'Carregando...';
+  if(!await l2Marcacoes(true)){ box.textContent = L2_SQL; return; }
+  _prospCarregado = false; await prospGarantirDados();
+  l2Render();
+}
+function l2Local(o){ return o.cidade ? o.cidade + '/' + o.uf : (o.uf || 'nacional'); }
+function l2Envios(pid){ return _prospEnvios.filter(e=>e.prospecto_id === pid); }
+function l2Candidatos(o){
+  const profs = (o.profissoes || []).map(x=>_prospNorm(canonProfissao(x)));
+  const nacional = /nacional/i.test(o.abrangencia || '');
+  const naCidade = p => !!(p.cidade && o.cidade && p.uf === o.uf && _prospNorm(p.cidade) === _prospNorm(o.cidade));
+  return prospectos.filter(p=>profs.includes(_prospNorm(canonProfissao(p.profissao))) && (nacional || (p.uf === o.uf && (!_l2SoCidade || !o.cidade || naCidade(p)))))
+    .sort((a,b)=>naCidade(b) - naCidade(a) || l2Envios(a.id).length - l2Envios(b.id).length);
+}
+function l2Mensagem(p, o){
+  const partes = String(p.nome || '').split(/\s+/).filter(Boolean);
+  const nome = partes.length ? partes.slice(0, /^(dr|dra)\.?$/i.test(partes[0]) ? 2 : 1).join(' ') : '';
+  const datas = [o.abertura ? 'início das inscrições: ' + o.abertura : '', o.prazo ? 'prazo: ' + o.prazo : ''].filter(Boolean).join(' · ');
+  return `Oi${nome ? ', ' + nome : ''}! Aqui é o Douglas, da Transformare 👋
+Vi seu contato profissional e separei um credenciamento de ${canonProfissao(p.profissao)}: ${o.orgao} (${l2Local(o)}).${datas ? '\n' + datas.charAt(0).toUpperCase() + datas.slice(1) + '.' : ''}
+Pode ser uma boa forma de complementar a receita do consultório.
+
+Resumo do edital no Radar Transformare:
+${linkDiretoEdital(o)}
+
+${p.autorizacao === 'aceitou' ? 'Se não quiser mais receber, responda SAIR.' : L2_PEDIDO}`;
+}
+function l2Aviso(p, o){
+  const tag = (cor, t) => `<div style="font-size:12px; color:${cor};">${t}</div>`;
+  if(p.status === 'nao_contatar' || p.autorizacao === 'recusou') return tag('var(--coral)', '⛔ Pediu para não receber mensagens');
+  const envs = l2Envios(p.id); let h = '';
+  if(envs.length || p.qtd_envios){
+    const ult = envs[0] ? envs[0].enviado_em : p.ultimo_envio;
+    const deste = envs.some(e=>(e.editais || []).includes(o.edital));
+    h += tag('var(--amber)', '⚠ Você já contatou' + (ult ? ' em ' + new Date(ult).toLocaleDateString('pt-BR') : '') + (deste ? ' sobre este edital' : ' sobre outro edital'));
+  }
+  if(p.autorizacao === 'aceitou') h += tag('var(--teal)', '✓ Autorizou receber avisos');
+  else if(p.autorizacao === 'pedida') h += tag('var(--ink-dim)', 'Autorização pedida, sem resposta');
+  return h;
+}
+function l2Render(){
+  const box = document.getElementById('l2-box'); if(!box || !_l2Marcados) return;
+  if(!_l2Marcados.length){ box.innerHTML = '<p class="section-sub">Nenhum edital marcado. Abra um edital e toque em <strong>🎯 Marcar como lead</strong>.</p>'; return; }
+  box.innerHTML = _l2Marcados.map(id=>{
+    const o = oportunidades.find(x=>x.id === id);
+    if(!o) return `<div class="panel" style="margin-bottom:10px;">Edital não encontrado no catálogo. <button type="button" class="btn-ghost" onclick="l2Marcar(${id})">Tirar dos leads</button></div>`;
+    const aberto = _l2Aberto === id;
+    return `<div class="panel" style="margin-bottom:10px;">
+      <div style="font-weight:700;">${esc(o.orgao)}</div>
+      <div style="font-size:12.5px; color:var(--ink-muted); margin:2px 0 8px;">${esc(l2Local(o))} · ${esc((o.profissoes || []).join(', ') || 'sem profissão')}${o.prazo ? ' · prazo ' + esc(o.prazo) : ''}${editalAtivo(o) ? '' : ' · <strong style="color:var(--coral);">encerrado</strong>'}</div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn-primary" style="font-size:12.5px;" onclick="l2Alternar(${id})">${aberto ? 'Fechar' : 'Prospectar'}</button>
+        <button type="button" class="btn-ghost" style="font-size:12.5px;" onclick="openDetalhe(${id})">Ver edital</button>
+        <button type="button" class="btn-ghost" style="font-size:12.5px;" onclick="l2Marcar(${id})">Tirar dos leads</button>
+      </div>${aberto ? l2Painel(o) : ''}</div>`;
+  }).join('');
+}
+function l2Alternar(id){ _l2Aberto = _l2Aberto === id ? null : id; _l2Msgs = {}; l2Render(); }
+function l2Painel(o){
+  const profs = [...new Set((o.profissoes || []).map(x=>canonProfissao(x)).filter(Boolean))];
+  const cands = l2Candidatos(o);
+  const linhas = cands.slice(0, 30).map(p=>{
+    const bloq = p.status === 'nao_contatar' || p.autorizacao === 'recusou';
+    const b = (canal, rot, ok) => ok ? `<button type="button" class="btn-ghost" style="font-size:12.5px;" onclick="l2Enviar(${p.id}, ${o.id}, '${canal}')">${rot}</button>` : '';
+    return `<div style="padding:10px 0; border-top:1px solid var(--border-soft);">
+      <strong>${esc(p.nome || '(sem nome)')}</strong> <span style="font-size:12px; color:var(--ink-dim);">· ${esc(p.profissao || '')} · ${esc([p.cidade, p.uf].filter(Boolean).join('/'))}</span>
+      ${l2Aviso(p, o)}
+      ${bloq ? '' : `<details style="margin:6px 0;"><summary style="cursor:pointer; font-size:12.5px;">Ver ou editar a mensagem</summary><textarea rows="10" style="width:100%; margin-top:6px;" oninput="_l2Msgs[${p.id}] = this.value">${esc(_l2Msgs[p.id] || l2Mensagem(p, o))}</textarea></details>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">${b('whatsapp', '📲 WhatsApp', !!p.telefone)}${b('instagram', '📷 Instagram', !!p.instagram)}${b('email', '✉️ E-mail', !!p.email)}</div>`}
+      ${l2Envios(p.id).length && !bloq ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
+        ${p.autorizacao === 'aceitou' ? '' : `<button type="button" class="btn-ghost" style="font-size:12px;" onclick="l2Resposta(${p.id}, 'aceitou')">Respondeu SIM</button>`}
+        <button type="button" class="btn-ghost" style="font-size:12px; color:var(--coral);" onclick="l2Resposta(${p.id}, 'recusou')">Pediu SAIR</button>
+        <button type="button" class="btn-ghost" style="font-size:12px;" onclick="l2Desfazer(${p.id})">Não enviei</button></div>` : ''}
+    </div>`;
+  }).join('');
+  return `<div style="margin-top:14px;">
+    <div style="font-weight:600; font-size:13.5px; margin-bottom:6px;">1. Encontrar profissionais</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+      <select id="l2-prof">${profs.map(n=>`<option>${esc(n)}</option>`).join('')}</select>
+      <button type="button" class="btn-ghost" style="font-size:12.5px;" onclick="l2Pesquisar(${o.id}, 'maps')">Google Maps</button>
+      <button type="button" class="btn-ghost" style="font-size:12.5px;" onclick="l2Pesquisar(${o.id}, 'google')">Google</button>
+      <button type="button" class="btn-ghost" style="font-size:12.5px;" onclick="l2Pesquisar(${o.id}, 'instagram')">Instagram</button>
+      <button type="button" class="btn-ghost" style="font-size:12.5px;" onclick="l2CopiarPedido(${o.id})">Copiar pedido para o Claude</button>
+    </div>
+    <textarea id="l2-lista" rows="4" style="width:100%;" placeholder="Cole aqui, um por linha: Nome; WhatsApp; Cidade; UF"></textarea>
+    <button type="button" class="btn-primary" style="font-size:12.5px; margin-top:6px;" onclick="l2Adicionar(${o.id})">Adicionar contatos</button>
+    <div id="l2-status" style="font-size:12.5px; color:var(--ink-muted); margin-top:6px;"></div>
+    <div style="font-weight:600; font-size:13.5px; margin:14px 0 4px;">2. Disparar (${cands.length} contato${cands.length === 1 ? '' : 's'})</div>
+    <label style="display:flex; gap:6px; align-items:center; font-size:12.5px; margin-bottom:6px;"><input type="checkbox" ${_l2SoCidade ? 'checked' : ''} onchange="_l2SoCidade = this.checked; l2Render()"> Só a cidade do edital (desmarque para o estado todo)</label>
+    ${linhas || '<div style="font-size:12.5px; color:var(--ink-dim);">Nenhum contato com esse perfil ainda.</div>'}
+  </div>`;
+}
+function l2Pesquisar(oid, onde){
+  const o = oportunidades.find(x=>x.id === oid); if(!o) return;
+  const q = [document.getElementById('l2-prof').value, o.cidade, o.uf].filter(Boolean).join(' ');
+  const url = onde === 'maps' ? 'https://www.google.com/maps/search/' + encodeURIComponent(q)
+    : 'https://www.google.com/search?q=' + encodeURIComponent(onde === 'instagram' ? 'site:instagram.com ' + q : q + ' contato whatsapp');
+  window.open(url, '_blank', 'noopener');
+}
+async function l2CopiarPedido(oid){
+  const o = oportunidades.find(x=>x.id === oid); if(!o) return;
+  const t = `Busque até 20 contatos profissionais públicos de ${document.getElementById('l2-prof').value} em ${l2Local(o)}, com WhatsApp. Responda só com uma linha por contato no formato: Nome; WhatsApp; Cidade; UF`;
+  try{ await navigator.clipboard.writeText(t); toast('Pedido copiado: cole no chat do Claude'); }catch(e){ prompt('Copie o pedido:', t); }
+}
+async function l2Adicionar(oid){
+  const o = oportunidades.find(x=>x.id === oid); if(!o) return;
+  const st = document.getElementById('l2-status');
+  const def = { prof: document.getElementById('l2-prof').value, cidade: o.cidade || '', uf: o.uf || '' };
+  const ctx = { ufs: new Set(UFS.map(u=>u.sigla)), cidades: prospCidadesConhecidas() };
+  const lidos = document.getElementById('l2-lista').value.split(/\n+/).map(l=>l.trim()).filter(Boolean).map(l=>prospClassificarLinha(l.split(/\s*[;\t|]\s*/), def, ctx));
+  const validos = lidos.filter(r=>(r.telefone || r.instagram || r.email) && r.uf);
+  if(!validos.length){ st.textContent = 'Nenhum contato com celular, @ ou e-mail.'; return; }
+  const mesmo = (a, b) => (a.telefone && a.telefone === b.telefone) || (a.instagram && a.instagram === b.instagram) || (a.email && a.email === b.email);
+  const novos = [], repetidos = [];
+  validos.forEach(r=>{
+    const ja = prospectos.find(p=>mesmo(r, p));
+    if(ja){ repetidos.push(ja); return; }
+    if(novos.some(n=>mesmo(r, n))) return;
+    novos.push({ nome: r.nome || null, telefone: r.telefone, instagram: r.instagram, email: r.email, canal: r.telefone ? 'whatsapp' : (r.instagram ? 'instagram' : 'email'), profissao: r.profissao || def.prof, cidade: r.cidade || null, uf: r.uf, origem: 'Leads 2.0' });
+  });
+  if(novos.length){
+    const { data, error } = await _sb.from('prospectos_whatsapp').insert(novos).select();
+    if(error){ st.textContent = 'Erro ao salvar: ' + error.message; return; }
+    prospectos.unshift(...(data || []));
+  }
+  const contatados = repetidos.filter(p=>p.qtd_envios || l2Envios(p.id).length);
+  const msg = [novos.length + ' novo(s)', repetidos.length ? repetidos.length + ' já estava(m) na base' : '', contatados.length ? '⚠ já contatado(s): ' + contatados.map(p=>p.nome || p.telefone || p.instagram || p.email).join(', ') : '', lidos.length - validos.length ? (lidos.length - validos.length) + ' sem contato válido' : ''].filter(Boolean).join(' · ');
+  l2Render(); document.getElementById('l2-status').textContent = msg;
+}
+async function l2Enviar(pid, oid, canal){
+  const p = prospectos.find(x=>x.id === pid), o = oportunidades.find(x=>x.id === oid); if(!p || !o) return;
+  if(p.status === 'nao_contatar' || p.autorizacao === 'recusou') return;
+  if(!editalAtivo(o) && !confirm('Este edital está encerrado. Enviar mesmo assim?')) return;
+  if((p.qtd_envios || l2Envios(p.id).length) && !confirm('Atenção: você já contatou ' + (p.nome || 'este profissional') + '. Enviar de novo?')) return;
+  const hoje = new Date().toDateString(), n = _prospEnvios.filter(e=>new Date(e.enviado_em).toDateString() === hoje).length;
+  if(n >= 15 && !confirm('Você já fez ' + n + ' envios hoje (limite sugerido: 15). Enviar mesmo assim?')) return;
+  const msg = _l2Msgs[pid] || l2Mensagem(p, o);
+  prospAbrirCanal(p, canal, msg, o);   // abre antes de qualquer espera, para o navegador não bloquear
+  await prospRegistrarEnvio(p, canal, msg, [o.edital]);
+  if(p.autorizacao !== 'aceitou' && msg.includes('SIM')){
+    const campos = { autorizacao: 'pedida', autorizacao_em: new Date().toISOString(), autorizacao_texto: L2_PEDIDO };
+    const { error } = await _sb.from('prospectos_whatsapp').update(campos).eq('id', pid);
+    if(!error) Object.assign(p, campos);
+  }
+  l2Render(); toast('Marcado como contatado. Se não enviou, toque em "Não enviei".');
+}
+async function l2Resposta(pid, resposta){
+  const p = prospectos.find(x=>x.id === pid); if(!p) return;
+  if(resposta === 'recusou' && !confirm('Marcar que pediu para não receber mais?')) return;
+  const campos = { autorizacao: resposta, autorizacao_em: new Date().toISOString(), status: resposta === 'recusou' ? 'nao_contatar' : (p.status === 'assinou' ? 'assinou' : 'respondeu') };
+  const { error } = await _sb.from('prospectos_whatsapp').update(campos).eq('id', pid);
+  if(error){ toast('Não consegui salvar: ' + error.message); return; }
+  Object.assign(p, campos); l2Render();
+}
+async function l2Desfazer(pid){
+  const p = prospectos.find(x=>x.id === pid); if(!p || !confirm('Apagar o registro do último envio para este contato?')) return;
+  const { data } = await _sb.from('prospectos_envios').select('id, enviado_em').eq('prospecto_id', pid).order('enviado_em', { ascending:false }).limit(1);
+  if(!data || !data[0]) return;
+  const { error } = await _sb.from('prospectos_envios').delete().eq('id', data[0].id);
+  if(error){ toast('Não consegui desfazer: ' + error.message); return; }
+  const i = _prospEnvios.findIndex(e=>e.prospecto_id === pid); if(i >= 0) _prospEnvios.splice(i, 1);
+  const resto = l2Envios(pid);
+  const campos = { qtd_envios: Math.max(0, (p.qtd_envios || 1) - 1), ultimo_envio: resto[0] ? resto[0].enviado_em : null };
+  if(!campos.qtd_envios){ campos.status = 'novo'; if(p.autorizacao === 'pedida'){ campos.autorizacao = null; campos.autorizacao_em = null; campos.autorizacao_texto = null; } }
+  await _sb.from('prospectos_whatsapp').update(campos).eq('id', pid);
+  Object.assign(p, campos); l2Render();
+}
 function adminTab(nome){
   adminTabAtual = nome;
+  if(nome==='leads2') l2Abrir();
   if(nome==='aae') aaeCarregar();
   if(nome==='deh') dehRender();
   if(nome==='prospeccao'){ prospCarregar(); prospRenderCidades(); }
