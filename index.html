@@ -16132,7 +16132,7 @@ async function renderCaixaEntrada(){
         ${idsAprovaveis.has(item.id) ? `<input type="checkbox" ${_cxSel.has(item.id) ? 'checked' : ''} title="Selecionar para aprovar em bloco" style="width:18px; height:18px; vertical-align:middle; margin-right:8px; cursor:pointer;" onclick="event.stopPropagation(); cxToggleSel(${item.id}, this.checked)">` : ''}<h5 style="display:inline; margin:0;">${esc(item.orgao || 'Órgão não identificado')} — ${esc(item.uf || '')}</h5>
         ${prioritario ? '<span class="badge-prioridade" title="Índice 5 e abrangência Nacional — avaliar com prioridade">⚡ Avaliar com prioridade</span>' : ''}
         ${badgeIndiceSugeridoHTML(item)}
-        ${par ? `<span class="badge" style="background:rgba(245,158,11,.18); color:#b45309; margin-left:8px;" title="Já existe no catálogo: ${esc(par.orgao||'')} — ${esc(par.edital||'')}">⚠ Parecido com edital já cadastrado (id ${par.id})</span>` : ''}
+        ${par ? `<span class="badge" style="background:rgba(245,158,11,.18); color:#b45309; margin-left:8px; cursor:pointer;" onclick="event.preventDefault(); event.stopPropagation(); cxComparar(${item.id}, ${par.id})" title="Clique para comparar com o já cadastrado: ${esc(par.orgao||'')} — ${esc(par.edital||'')}">⚠ Parecido com edital já cadastrado (id ${par.id})</span>` : ''}
         ${aguardandoOrgao(item) ? `<span class="badge" style="background:rgba(47,217,196,.2); color:var(--teal); margin-left:8px; font-weight:600;" title="${esc(item.motivo_decisao||'')}">✉ Aguardando resposta do órgão${esc(infoAguardando(item))}</span>` : adiado ? '<span class="badge" style="background:rgba(148,163,184,.18); color:var(--ink-muted); margin-left:8px;">Avaliar depois</span>' : ''}
         ${badgeAnaliseSolicitadaHTML(item)}
         ${pedidosProDe(item) ? `<span class="badge" style="background:rgba(245,158,11,.22); color:#b45309; margin-left:8px; font-weight:700;" title="Assinantes Pro pediram a avaliação da Transformare deste edital">⭐ ${pedidosProDe(item)} pedido(s) de assinante Pro</span>` : ''}
@@ -16148,6 +16148,7 @@ async function renderCaixaEntrada(){
         ${item.amparo_legal ? `<p style="font-size:11.5px; color:var(--ink-dim); margin:0 0 8px;">Amparo legal (PNCP): ${esc(item.amparo_legal)}</p>` : ''}
         ${item.link_pncp ? `<a href="${item.link_pncp}" target="_blank" rel="noopener" style="font-size:12px; color:var(--teal);">Ver no PNCP ↗</a>` : ''}
         <div class="inbox-actions" style="margin-top:10px;">
+          ${par ? `<button class="btn-ghost" style="border-color:#b45309; color:#b45309; font-weight:600;" onclick="cxComparar(${item.id}, ${par.id})">⚖ Comparar com o já cadastrado (id ${par.id})</button>` : ''}
           ${item.edital_publicado_id ? `<button class="inbox-approve" onclick="revisarPublicadoCaixa(${item.edital_publicado_id})">Revisar no catálogo e dar a nota</button><button class="btn-ghost" onclick="marcarPublicadoRevisado(${item.id})">Marcar como revisado</button>` : `<button class="inbox-approve" onclick="abrirAprovarModal(${item.id}, 'credenciamento')">Aprovar e adicionar ao catálogo</button>`}
           ${botaoAnaliseProntaHTML(item)}
           ${!adiado ? `<button class="btn-ghost${fonteInstavel('pncp') ? ' destaque-adiar' : ''}" onclick="adiarCredenciamento(${item.id})">Avaliar mais tarde</button>` : ''}
@@ -16197,6 +16198,55 @@ async function rejeitarCredenciamento(id, motivo, motivoTags){
 // O item continua com status "mais_tarde" (nada muda no banco); a marca fica no campo motivo_decisao.
 let _cxFiltro = 'todos';
 const _cxSel = new Set();
+// Comparação lado a lado: edital novo (caixa de entrada) x edital parecido já cadastrado no catálogo.
+async function cxComparar(itemId, editalId){
+  if(!_sb) return;
+  const it = (_dataCaixaEntrada||[]).find(i=>i.id === itemId);
+  if(!it){ toast('Item não encontrado. Atualize a caixa.'); return; }
+  const { data: ex, error } = await _sb.from('editais').select('*').eq('id', editalId).maybeSingle();
+  if(error || !ex){ alert('Não consegui carregar o edital cadastrado: ' + (error ? error.message : 'não encontrado')); return; }
+  const br = d => d ? formatarDataBR(String(d).slice(0,10)) : '—';
+  const lista = a => (a && a.length) ? [...a].sort((x,y)=>String(x).localeCompare(String(y),'pt-BR')).join(', ') : '—';
+  const reais = v => (v==null || v==='') ? '—' : 'R$ ' + Number(v).toLocaleString('pt-BR');
+  const linhas = [
+    ['Nº do edital (PNCP)', it.numero_controle_pncp || '—', ex.edital || '—'],
+    ['Órgão', it.orgao || '—', ex.orgao || '—'],
+    ['Cidade / UF', [it.municipio, it.uf].filter(Boolean).join(' / ') || '—', [ex.cidade, ex.uf].filter(Boolean).join(' / ') || '—'],
+    ['Objeto', it.objeto || '—', ex.objeto || '—'],
+    ['Publicação', br(it.data_publicacao) + (it.hora_publicacao ? ' ' + it.hora_publicacao : ''), br(ex.publicacao) + (ex.hora_publicacao ? ' ' + ex.hora_publicacao : '')],
+    ['Início das propostas', br(it.abertura), br(ex.abertura)],
+    ['Prazo', br(it.data_encerramento_proposta), br(ex.prazo)],
+    ['Valor estimado', reais(it.valor_estimado), reais(ex.valor_maximo)],
+    ['Profissões', lista(it.profissoes_detectadas), lista(ex.profissoes)],
+    ['Situação', it.situacao || '—', ex.situacao || '—'],
+    ['Nota (Índice)', it.indice_sugerido != null ? String(it.indice_sugerido) : '—', ex.indice != null ? String(ex.indice) : 'sem nota'],
+    ['Link PNCP', it.link_pncp ? `<a href="${esc(it.link_pncp)}" target="_blank" rel="noopener" style="color:var(--teal);">abrir ↗</a>` : '—', ex.url_pncp ? `<a href="${esc(ex.url_pncp)}" target="_blank" rel="noopener" style="color:var(--teal);">abrir ↗</a>` : '—', true],
+  ];
+  const norm = t => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+  const igual = (a,b) => norm(a) === norm(b);
+  const nDif = linhas.filter(l=>!l[3] && !igual(l[1], l[2])).length;
+  const tabela = linhas.map(([rot,a,b,html])=>{
+    const dif = !html && !igual(a,b);
+    const cel = (v) => `<td style="padding:6px 8px; vertical-align:top; font-size:12.5px; ${dif ? 'background:rgba(245,158,11,.16);' : ''}">${html ? v : esc(v)}</td>`;
+    return `<tr><th style="text-align:left; padding:6px 8px; vertical-align:top; font-size:12px; color:var(--ink-muted); white-space:nowrap;">${rot}${dif ? ' ⚠' : ''}</th>${cel(a)}${cel(b)}</tr>`;
+  }).join('');
+  const old = document.getElementById('cx-comparar'); if(old) old.remove();
+  const d = document.createElement('div'); d.id = 'cx-comparar'; d.className = 'op-modal-bg';
+  d.innerHTML = `<div class="op-modal" role="dialog" aria-modal="true" style="max-width:860px; width:100%; max-height:90vh; overflow:auto;">
+    <h3 style="margin:0 0 4px;">⚖ Comparar editais</h3>
+    <p style="margin:0 0 10px; font-size:12.5px; color:var(--ink-muted);">${nDif ? nDif + ' diferença(s) em destaque (⚠).' : 'Nenhuma diferença nos campos principais — provável duplicado.'}</p>
+    <table style="width:100%; border-collapse:collapse;"><thead><tr><th></th><th style="text-align:left; padding:6px 8px; font-size:12.5px;">🆕 Novo (caixa de entrada)</th><th style="text-align:left; padding:6px 8px; font-size:12.5px;">📚 Já cadastrado (id ${ex.id})</th></tr></thead><tbody>${tabela}</tbody></table>
+    <div class="op-btns" style="margin-top:14px; display:flex; gap:8px; flex-wrap:wrap;">
+      <button type="button" class="btn-ghost" data-a="abrir">Abrir o cadastrado</button>
+      <button type="button" class="btn-ghost" style="border-color:var(--coral); color:var(--coral);" data-a="rej">É duplicado — rejeitar o novo</button>
+      <button type="button" class="btn-ghost" data-a="fechar">São diferentes — manter</button>
+    </div></div>`;
+  d.querySelector('[data-a=fechar]').onclick = ()=>d.remove();
+  d.querySelector('[data-a=abrir]').onclick = ()=>{ d.remove(); try{ openAdminForm(900000 + Number(ex.id)); }catch(e){ toast('Abra o edital ' + ex.id + ' pelo catálogo.'); } };
+  d.querySelector('[data-a=rej]').onclick = ()=>{ d.remove(); rejeitarCredenciamento(it.id, 'Duplicado do edital já cadastrado (id ' + ex.id + ')', []); };
+  d.addEventListener('click', e=>{ if(e.target === d) d.remove(); });
+  document.body.appendChild(d);
+}
 let _cxIdsFiltro = [];
 function cxToggleSel(id, on){ on ? _cxSel.add(id) : _cxSel.delete(id); renderCaixaEntrada(); }
 function cxSelTodosFiltro(){ _cxIdsFiltro.forEach(id=>_cxSel.add(id)); renderCaixaEntrada(); }
