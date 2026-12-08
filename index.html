@@ -16207,7 +16207,7 @@ async function cxComparar(itemId, editalId){
   if(error || !ex){ alert('Não consegui carregar o edital cadastrado: ' + (error ? error.message : 'não encontrado')); return; }
   const br = d => d ? formatarDataBR(String(d).slice(0,10)) : '—';
   const lista = a => (a && a.length) ? [...a].sort((x,y)=>String(x).localeCompare(String(y),'pt-BR')).join(', ') : '—';
-  const reais = v => (v==null || v==='') ? '—' : 'R$ ' + Number(v).toLocaleString('pt-BR');
+  const reais = v => { if(v==null || v==='') return '—'; const n = Number(v); return isNaN(n) ? String(v) : 'R$ ' + n.toLocaleString('pt-BR'); };
   const linhas = [
     ['Nº do edital (PNCP)', it.numero_controle_pncp || '—', ex.edital || '—'],
     ['Órgão', it.orgao || '—', ex.orgao || '—'],
@@ -16239,9 +16239,23 @@ async function cxComparar(itemId, editalId){
     <div class="op-btns" style="margin-top:14px; display:flex; gap:8px; flex-wrap:wrap;">
       <button type="button" class="btn-ghost" data-a="abrir">Abrir o cadastrado</button>
       <button type="button" class="btn-ghost" style="border-color:var(--coral); color:var(--coral);" data-a="rej">É duplicado — rejeitar o novo</button>
-      <button type="button" class="btn-ghost" data-a="fechar">São diferentes — manter</button>
+      <button type="button" class="btn-ghost" data-a="fechar">Manter pendente</button>
+      <button type="button" class="btn-primary" data-a="aprovar">✅ São diferentes — aprovar e publicar</button>
     </div></div>`;
   d.querySelector('[data-a=fechar]').onclick = ()=>d.remove();
+  d.querySelector('[data-a=aprovar]').onclick = async ()=>{
+    d.remove();
+    let erro = null;
+    if(it.edital_publicado_id){
+      ({ error: erro } = await _sb.from('credenciamentos_pendentes').update({ status:'aprovado', revisado_em:new Date().toISOString(), revisado_por:'admin-portal', motivo_decisao:'Revisado: diferente do edital ' + ex.id + ' (comparado); já publicado no catálogo' }).eq('id', it.id));
+    } else {
+      ({ error: erro } = await _sb.rpc('aprovar_credenciamento', { p_id: it.id, p_revisor:'admin-portal', p_motivo:'Aprovado após comparar com o edital ' + ex.id, p_edital:null, p_tipo:null, p_situacao:null, p_indice:null, p_prazo:null, p_url_oficial:null, p_url_edital:null, p_url_pncp:null, p_url_inscricao:null, p_abrangencia:null }));
+    }
+    if(erro){ alert('Erro ao aprovar: ' + erro.message); return; }
+    toast(it.edital_publicado_id ? 'Marcado como revisado — já está no catálogo' : 'Aprovado e publicado no catálogo (sem nota)');
+    renderCaixaEntrada();
+    carregarEditaisSupabase();
+  };
   d.querySelector('[data-a=abrir]').onclick = ()=>{ d.remove(); try{ openAdminForm(900000 + Number(ex.id)); }catch(e){ toast('Abra o edital ' + ex.id + ' pelo catálogo.'); } };
   d.querySelector('[data-a=rej]').onclick = ()=>{ d.remove(); rejeitarCredenciamento(it.id, 'Duplicado do edital já cadastrado (id ' + ex.id + ')', []); };
   d.addEventListener('click', e=>{ if(e.target === d) d.remove(); });
