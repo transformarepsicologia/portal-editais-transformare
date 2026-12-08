@@ -3835,8 +3835,16 @@ function sha256(str){
 const ADMIN_EMAILS = ['transformarepsicologia1@gmail.com'];
 // Editais sinalizados com problema pelo analista ficam ocultos para clientes; os sinalizados pela auditoria (Claude) continuam visíveis. O administrador vê tudo.
 // Regra de exibição: o cliente não vê edital sinalizado com problema nem edital cujo prazo de
-// recebimento de propostas termina em menos de 30 dias (inclui os já encerrados). O administrador vê tudo.
-const PRAZO_MINIMO_DIAS = 30;
+// recebimento de propostas já terminou. Edital com prazo curto (menos de 30 dias) continua visível, com o aviso "Prazo curto". O administrador vê tudo.
+const PRAZO_MINIMO_DIAS = 0;
+const PRAZO_CURTO_DIAS = 30;
+function prazoCurtoAvisoHTML(o){
+  if(o.ehPregao) return '';
+  const dias = diasParaPrazo(o);
+  if(dias === null || dias < 0 || dias >= PRAZO_CURTO_DIAS) return '';
+  if(['Encerrado','Revogado','Anulado','Suspenso'].includes(situacaoExibida(o))) return '';
+  return ` <span class="badge" style="background:rgba(245,158,11,.18); color:#b45309;" title="O prazo para se inscrever termina em poucos dias. Confira com o órgão se há prorrogação.">⏳ Prazo curto: ${dias === 0 ? 'termina hoje' : dias + ' dia(s)'}</span>`;
+}
 // Ordena por prazo; editais sem data (indeterminado ou não informado) vão para o fim
 function cmpPrazo(a,b){ const ta = parseDate(a.prazo).getTime(), tb = parseDate(b.prazo).getTime(); return (isNaN(ta) ? Infinity : ta) === (isNaN(tb) ? Infinity : tb) ? 0 : ((isNaN(ta) ? Infinity : ta) < (isNaN(tb) ? Infinity : tb) ? -1 : 1); }
 function afPrazoIndetMudou(semLimpar){
@@ -4232,7 +4240,7 @@ function renderCard(o){
           <button class="compare-btn ${isCmp?'active':''}" onclick="toggleCompare(${o.id})" title="${ehPro()?'Adicionar à comparação':'Comparar editais é do Plano Pro'}">${!ehPro()?'🔒 Comparar':(isCmp?'✓ Comparando':'⇄ Comparar')}</button>
           <button class="fav-btn ${isFav?'active':''}" onclick="toggleFav(${o.id})" title="Favoritar">${isFav?'★':'☆'}</button>
         </div>
-        <span class="badge ${badgeClass(situacaoExibida(o))}">${situacaoExibida(o)}</span>
+        <span class="badge ${badgeClass(situacaoExibida(o))}">${situacaoExibida(o)}</span>${prazoCurtoAvisoHTML(o)}
         ${inscricaoProximaHTML(o)}
         ${(o.indice != null && !ehPro()) ? travaProHTML('Índice Transformare', true) : scoreMini(o.indice, o.indiceLabel)}
       </div>
@@ -6619,7 +6627,7 @@ function openDetalhe(id){
             </div>
           </div>
           <div class="op-tags" style="margin-top:14px;">
-            <span class="badge ${badgeClass(situacaoExibida(o))}">${situacaoExibida(o)}</span>
+            <span class="badge ${badgeClass(situacaoExibida(o))}">${situacaoExibida(o)}</span>${prazoCurtoAvisoHTML(o)}
             ${inscricaoProximaHTML(o)}
             ${profTagsResumo(o.profissoes,5)}
           </div>
