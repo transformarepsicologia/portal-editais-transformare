@@ -14255,7 +14255,6 @@ async function pregoesMonitorNovo(){
 /* ================= LEADS 2.0 (editais marcados -> profissionais -> mensagem manual) ================= */
 let _l2Marcados = null, _l2Aberto = null, _l2SoCidade = true, _l2Msgs = {};
 const L2_SQL = 'Falta rodar o SQL supabase/leads_2.sql no Supabase.';
-const L2_PEDIDO = 'Posso te avisar por aqui quando abrir outro edital para o seu perfil? Responda SIM para receber ou SAIR para não receber mais.';
 async function l2Marcacoes(forcar){
   if(_l2Marcados && !forcar) return true;
   if(!_sb) return false;
@@ -14308,7 +14307,9 @@ Pode ser uma boa forma de complementar a receita do consultório.
 Resumo do edital no Radar Transformare:
 ${linkDiretoEdital(o)}
 
-${p.autorizacao === 'aceitou' ? 'Se não quiser mais receber, responda SAIR.' : L2_PEDIDO}`;
+Faça seu cadastro grátis e veja outras oportunidades: ${SITE_URL}
+
+Se não quiser receber minhas mensagens, responda SAIR.`;
 }
 function l2Aviso(p, o){
   const tag = (cor, t) => `<div style="font-size:12px; color:${cor};">${t}</div>`;
@@ -14353,7 +14354,6 @@ function l2Painel(o){
       ${bloq ? '' : `<details style="margin:6px 0;"><summary style="cursor:pointer; font-size:12.5px;">Ver ou editar a mensagem</summary><textarea rows="10" style="width:100%; margin-top:6px;" oninput="_l2Msgs[${p.id}] = this.value">${esc(_l2Msgs[p.id] || l2Mensagem(p, o))}</textarea></details>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">${b('whatsapp', '📲 WhatsApp', !!p.telefone)}${b('instagram', '📷 Instagram', !!p.instagram)}${b('email', '✉️ E-mail', !!p.email)}</div>`}
       ${l2Envios(p.id).length && !bloq ? `<div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;">
-        ${p.autorizacao === 'aceitou' ? '' : `<button type="button" class="btn-ghost" style="font-size:12px;" onclick="l2Resposta(${p.id}, 'aceitou')">Respondeu SIM</button>`}
         <button type="button" class="btn-ghost" style="font-size:12px; color:var(--coral);" onclick="l2Resposta(${p.id}, 'recusou')">Pediu SAIR</button>
         <button type="button" class="btn-ghost" style="font-size:12px;" onclick="l2Desfazer(${p.id})">Não enviei</button></div>` : ''}
     </div>`;
@@ -14422,11 +14422,6 @@ async function l2Enviar(pid, oid, canal){
   const msg = _l2Msgs[pid] || l2Mensagem(p, o);
   prospAbrirCanal(p, canal, msg, o);   // abre antes de qualquer espera, para o navegador não bloquear
   await prospRegistrarEnvio(p, canal, msg, [o.edital]);
-  if(p.autorizacao !== 'aceitou' && msg.includes('SIM')){
-    const campos = { autorizacao: 'pedida', autorizacao_em: new Date().toISOString(), autorizacao_texto: L2_PEDIDO };
-    const { error } = await _sb.from('prospectos_whatsapp').update(campos).eq('id', pid);
-    if(!error) Object.assign(p, campos);
-  }
   l2Render(); toast('Marcado como contatado. Se não enviou, toque em "Não enviei".');
 }
 async function l2Resposta(pid, resposta){
