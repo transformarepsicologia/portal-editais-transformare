@@ -2162,6 +2162,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
   <div class="admin-tabpanel active" id="admin-tab-hoje">
     <div class="section-title" style="font-size:17px; margin-top:4px;">O que precisa da sua atenção</div>
     <p class="section-sub">Contagens ao vivo. Clique em um cartão para ir direto à tarefa.</p>
+    <div id="hoje-prioridade"></div>
     <div class="admin-stats" id="hoje-cards"></div>
     <div class="section-title" style="font-size:15px; margin-top:8px;">Editais com problema</div>
     <p class="section-sub" style="margin-bottom:0;">Prazo suspeito (ano 2040 ou depois), prazo vencido ainda listado, sem prazo e sem situação.</p>
@@ -3864,7 +3865,8 @@ function prazoCurtoDemais(o){
 // Pendência marcada pela auditoria (Claude) só aparece na fila do admin e NÃO esconde o edital do cliente;
 // problema marcado pelo analista continua escondendo o edital até ser resolvido.
 const soPendenciaDeAuditoria = o => /^Claude \(auditoria/.test(o.problemaPor || '');
-const visivelAoCliente = o => adminAuthed || ((!o.problemaDescricao || soPendenciaDeAuditoria(o)) && !prazoCurtoDemais(o));
+// Edital com problema marcado fica fora do catálogo para todos (inclusive o ADM): ele aparece só no aviso de prioridade da aba Hoje e na aba Editais do ADM.
+const visivelAoCliente = o => (!o.problemaDescricao || soPendenciaDeAuditoria(o)) && (adminAuthed || !prazoCurtoDemais(o));
 let adminAuthed = false; // exige login (Supabase Auth) para acessar o painel administrativo
 let adminFails = 0, adminLockedUntil = 0;
 
@@ -4233,7 +4235,7 @@ function renderCard(o){
           ${o.abertura ? `<span class="tag">Início: ${esc(o.abertura)}</span>` : ''}
           <span class="tag">Prazo: ${o.prazo}</span>
         </div>
-        <div style="margin-top:10px;"><button class="wa-btn" onclick="shareWhatsApp(${o.id})">↗ WhatsApp</button>${(adminAuthed && !o.ehPregao) ? `<button class="btn-editar-adm" onclick="editarDoDetalhe(${o.id})">✎ Editar (admin)</button><button class="btn-editar-adm" style="color:var(--coral); border-color:var(--coral);" onclick="abrirConfirmExclusao(${o.id})">🗑 Excluir</button>` : ''}</div>
+        <div style="margin-top:10px;"><button class="wa-btn" onclick="shareWhatsApp(${o.id})">↗ WhatsApp</button>${(adminAuthed && !o.ehPregao) ? `<button class="btn-editar-adm" onclick="editarDoDetalhe(${o.id})">✎ Editar (admin)</button><button class="btn-editar-adm" style="color:var(--teal); border-color:var(--teal);" title="Lê o edital e todos os anexos e prepara a análise pronta (use nos editais de interesse)" onclick="solicitarAnaliseEdital(${o.id})">🔎 Análise completa</button><button class="btn-editar-adm" style="color:var(--coral); border-color:var(--coral);" onclick="abrirConfirmExclusao(${o.id})">🗑 Excluir</button>` : ''}</div>
       </div>
       <div class="op-right">
         <div style="display:flex; gap:4px;">
@@ -6622,7 +6624,7 @@ function openDetalhe(id){
               <div class="detail-org">${esc(orgaoLocalTexto(o))} ${o.urlOficial ? `· <a href="${o.urlOficial}" target="_blank" rel="noopener" style="color:var(--teal); text-decoration:none;">${(o.origemSupabase || o.ehPregao) ? 'ver no PNCP' : 'site do órgão'} ↗</a>` : ''}${o.abertura && o.publicacao && o.publicacao !== 'Não informado' ? ` · divulgado em ${esc(o.publicacao)}` : ''}</div>
             </div>
             <div style="display:flex; align-items:center; gap:10px;">
-              ${(adminAuthed && !o.ehPregao) ? `<button class="btn-ghost" style="font-size:12.5px; padding:8px 14px; white-space:nowrap;" onclick="editarDoDetalhe(${o.id})">✎ Editar (admin)</button><button class="btn-ghost" style="font-size:12.5px; padding:8px 14px; white-space:nowrap; color:var(--coral); border-color:var(--coral);" onclick="abrirConfirmExclusao(${o.id})">🗑 Excluir</button>` : ''}
+              ${(adminAuthed && !o.ehPregao) ? `<button class="btn-ghost" style="font-size:12.5px; padding:8px 14px; white-space:nowrap;" onclick="editarDoDetalhe(${o.id})">✎ Editar (admin)</button><button class="btn-editar-adm" style="color:var(--teal); border-color:var(--teal);" title="Lê o edital e todos os anexos e prepara a análise pronta (use nos editais de interesse)" onclick="solicitarAnaliseEdital(${o.id})">🔎 Análise completa</button><button class="btn-ghost" style="font-size:12.5px; padding:8px 14px; white-space:nowrap; color:var(--coral); border-color:var(--coral);" onclick="abrirConfirmExclusao(${o.id})">🗑 Excluir</button>` : ''}
               <button class="fav-btn ${isFav?'active':''}" style="font-size:24px;" onclick="toggleFav(${o.id})">${isFav?'★':'☆'}</button>
             </div>
           </div>
@@ -14331,7 +14333,7 @@ function ehContratacaoDeFornecedor(objeto){
   const nome = t.split(/\s+(para|que atuara|com a finalidade)\s+/)[0];
   return /\b(ltda|eireli|epp|s\/s|s\.s\.|mei|sociedade simples|sociedade unipessoal|s\.a\.)\b|\s-\s*me\b|\bme,/.test(nome);
 }
-const _contagensHoje = { pncp:null, diario:null, leadsNovos:null, indicePend:null, fornecedorPendentes:[] };
+const _contagensHoje = { pncp:null, diario:null, leadsNovos:null, indicePend:null, foraCatalogo:null, fornecedorPendentes:[] };
 async function carregarContagensHoje(){
   if(!_sb){ renderHoje(); return; }
   const cont = async (tabela, filtro) => {
@@ -14340,19 +14342,20 @@ async function carregarContagensHoje(){
     const { count, error } = await q;
     return error ? null : count;
   };
-  const [pncp, diario, leadsNovos, indicePend, pedidosPlano] = await Promise.all([
+  const [pncp, diario, leadsNovos, indicePend, pedidosPlano, foraCatalogo] = await Promise.all([
     cont('credenciamentos_pendentes', q=>q.eq('status','pendente')),
     cont('diario_oficial_pendentes', q=>q.eq('status','pendente')),
     cont('leads', q=>q.eq('status','Novo')),
     cont('solicitacoes_avaliacao_indice', q=>q.eq('status','pendente')),
     cont('pedidos_plano', q=>q.eq('status','pendente')),
+    cont('credenciamentos_pendentes', q=>q.eq('status','pendente').is('edital_publicado_id', null)),
   ]);
   let fornecedorPendentes = [];
   try{
     const { data: pend } = await _sb.from('credenciamentos_pendentes').select('id, objeto, orgao, uf, status').in('status', ['pendente','mais_tarde']);
     fornecedorPendentes = (pend||[]).filter(r=>ehContratacaoDeFornecedor(r.objeto));
   }catch(e){ /* sem a lista, o resto da tela segue */ }
-  Object.assign(_contagensHoje, {pncp, diario, leadsNovos, indicePend, pedidosPlano, fornecedorPendentes});
+  Object.assign(_contagensHoje, {pncp, diario, leadsNovos, indicePend, pedidosPlano, foraCatalogo, fornecedorPendentes});
   renderHoje();
 }
 function _setBadge(id, n){
@@ -14386,6 +14389,20 @@ function renderHoje(){
     {num:fmt(_contagensHoje.pedidosPlano), label:'Pedidos do plano Transformare Pro', cls:_contagensHoje.pedidosPlano?'alerta':'', ir:()=>adminIrPara('leads','usuarios-cadastrados-body')},
     {num:fmt(_contagensHoje.leadsNovos), label:'Leads novos', cls:_contagensHoje.leadsNovos?'alerta':'', ir:()=>adminIrPara('leads','leads-table')},
   ];
+  // Aviso de prioridade: editais que NÃO estão no catálogo (problema marcado ou aguardando aprovação).
+  const prio = document.getElementById('hoje-prioridade');
+  if(prio){
+    const nProb = sinalizados.length, nAguard = _contagensHoje.foraCatalogo;
+    prio.innerHTML = (nProb || nAguard)
+      ? `<div style="margin:0 0 14px; padding:12px 14px; border:1px solid var(--coral); border-radius:12px; background:rgba(255,107,107,.08);">
+          <div style="font-weight:700; margin-bottom:8px;">🚨 Prioridade: editais fora do catálogo</div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button class="btn-ghost" style="border-color:var(--coral); color:var(--coral); font-weight:600;" onclick="adminIrPara('hoje','hoje-problemas')">⚠ ${nProb} com problema (ocultos do catálogo)</button>
+            <button class="btn-ghost" style="border-color:var(--teal); color:var(--teal); font-weight:600;" onclick="_cxFiltro='aguardando_catalogo'; _pag['cx']=1; adminIrPara('triagem','caixa-entrada-body'); renderCaixaEntrada();">🕓 ${nAguard == null ? '—' : nAguard} aguardando sua aprovação</button>
+          </div>
+        </div>`
+      : '';
+  }
   box.innerHTML = '';
   cards.forEach(c=>{
     const el = document.createElement('div'); el.className = 'indicator-card clicavel';
@@ -16477,6 +16494,32 @@ async function solicitarAnaliseCredenciamento(id, pedir){
   if(error){ alert('Erro ao ' + (pedir ? 'solicitar' : 'cancelar') + ' a análise: ' + error.message); return; }
   toast(pedir ? 'Análise solicitada: o edital e os anexos serão lidos e a análise aparece em Análises prontas' : 'Pedido de análise cancelado');
   renderCaixaEntrada();
+}
+
+// Análise completa de um edital que já está no catálogo (ADM): marca o pedido no registro de origem (Caixa de entrada).
+async function solicitarAnaliseEdital(id){
+  if(!_sb || !adminAuthed) return;
+  const eid = Number(id) - 900000;
+  const o = oportunidades.find(x=>x.id === id);
+  let reg = null;
+  try{
+    let r = await _sb.from('credenciamentos_pendentes').select('id, numero_controle_pncp, analise_solicitada_em').eq('edital_publicado_id', eid).limit(1);
+    reg = (r.data||[])[0] || null;
+    if(!reg && o && o.edital){
+      r = await _sb.from('credenciamentos_pendentes').select('id, numero_controle_pncp, analise_solicitada_em').eq('numero_controle_pncp', o.edital).limit(1);
+      reg = (r.data||[])[0] || null;
+    }
+  }catch(e){}
+  if(!reg){ alert('Este edital não tem registro de origem no PNCP (foi cadastrado manualmente), então a análise automática não se aplica.'); return; }
+  if(reg.analise_solicitada_em){
+    if(!confirm('A análise já foi solicitada em ' + String(reg.analise_solicitada_em).slice(0,16).replace('T',' ') + '. Cancelar o pedido?')) return;
+    const { error } = await _sb.from('credenciamentos_pendentes').update({ analise_solicitada_em: null }).eq('id', reg.id);
+    if(error){ alert('Erro: ' + error.message); return; }
+    toast('Pedido de análise cancelado'); return;
+  }
+  const { error } = await _sb.from('credenciamentos_pendentes').update({ analise_solicitada_em: new Date().toISOString() }).eq('id', reg.id);
+  if(error){ alert('Erro ao solicitar a análise: ' + error.message); return; }
+  toast('Análise solicitada: o edital e os anexos serão lidos e a análise aparece em Triagem > Análises prontas');
 }
 
 function revisarPublicadoCaixa(editalId){
