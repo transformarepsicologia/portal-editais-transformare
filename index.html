@@ -2742,10 +2742,10 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
 <div class="modal-overlay" id="filtros-cadastro-modal" style="z-index:1300;" onclick="if(event.target===this)closeModal('filtros-cadastro-modal')">
   <div class="modal-box" style="max-width:440px; padding:22px; text-align:center;">
     <button class="modal-close" onclick="closeModal('filtros-cadastro-modal')" aria-label="Fechar">×</button>
-    <h3 style="margin:0 0 8px;">Filtros para quem tem cadastro</h3>
-    <p style="font-size:14px; color:var(--ink-muted); line-height:1.5; margin:0 0 16px;">Crie seu cadastro gratuito para filtrar os editais por profissão, UF, modalidade e mais. A busca por texto continua livre para todos.</p>
+    <h3 style="margin:0 0 8px;">Mais filtros com o cadastro gratuito</h3>
+    <p style="font-size:14px; color:var(--ink-muted); line-height:1.5; margin:0 0 16px;">Crie sua conta gratuita para filtrar também por palavra-chave, cidade, órgão e outros critérios. A busca por profissão e estado continua aberta.</p>
     <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
-      <button class="btn-primary" onclick="closeModal('filtros-cadastro-modal'); nav('cadastro')">Criar cadastro gratuito</button>
+      <button class="btn-primary" onclick="registrarFunil('clique_criar_conta'); closeModal('filtros-cadastro-modal'); nav('cadastro')">Criar cadastro gratuito</button>
       <button class="btn-ghost" onclick="closeModal('filtros-cadastro-modal'); nav('login')">Já tenho conta</button>
     </div>
   </div>
@@ -3976,10 +3976,47 @@ function aplicarGateCadastro(view){
   const g = sec.querySelector('.gate-cadastro'); if(g) g.style.display = bloqueado ? '' : 'none';
   return bloqueado;
 }
-function exigirCadastro(acao){
+// ===== Funil de cadastro: eventos anônimos (sem nome, e-mail ou IP) =====
+const _funilVistos = new Set();
+function registrarFunil(tipo, extra){
+  try{
+    if(!_sb || adminAuthed || (typeof ehTeste === 'function' && ehTeste())) return;
+    const e = extra || {};
+    if(tipo === 'visita_busca'){ if(_funilVistos.has(tipo)) return; _funilVistos.add(tipo); }
+    const aparelho = /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent) ? 'celular' : 'computador';
+    let origem = null;
+    try{ const qs = new URLSearchParams(location.search); const ref = document.referrer ? new URL(document.referrer).hostname.replace(/^www\./,'') : ''; origem = (qs.get('utm_source') || qs.get('ref') || qs.get('origem') || (/instagram/i.test(ref) ? 'instagram' : /whatsapp|wa\.me/i.test(ref) ? 'whatsapp' : /google\./i.test(ref) ? 'google' : (ref ? ref : 'direto'))).toLowerCase().slice(0,30); }catch(_){}
+    _sb.from('eventos_funil').insert({ tipo, funcao: e.funcao || null, profissao: e.profissao ? String(e.profissao).slice(0,80) : null, uf: e.uf ? String(e.uf).slice(0,2) : null, aparelho, origem, logado: !!userProfile }).then(()=>{}, ()=>{});
+  }catch(_){}
+}
+// Busca feita (profissão e/ou UF): conta no máximo uma vez por combinação a cada visita.
+const _buscasFunilVistas = new Set();
+function registrarBuscaFunil(){
+  try{
+    const prof = (document.getElementById('f-prof')||{}).value || '', uf = (document.getElementById('f-uf')||{}).value || '';
+    if(!prof && !uf) return;
+    const k = prof + '|' + uf; if(_buscasFunilVistas.has(k)) return; _buscasFunilVistas.add(k);
+    registrarFunil('busca', { profissao: prof, uf });
+  }catch(_){}
+}
+const CONVITES_CADASTRO = {
+  favoritar: { t:'Salve seus editais favoritos', p:'Crie sua conta gratuita para favoritar editais e acompanhá-los depois, sem perder a busca.' },
+  filtro_extra: { t:'Mais filtros com o cadastro gratuito', p:'Crie sua conta gratuita para filtrar também por palavra-chave, cidade, órgão e outros critérios. A busca por profissão e estado continua aberta.' },
+  anexo: { t:'Anexos no Plano Pro', p:'Os anexos reunidos para download fazem parte do Plano Pro. Comece criando sua conta gratuita; o link oficial do edital continua aberto para todos.' },
+  alerta: { t:'Alerta por e-mail', p:'Crie sua conta gratuita para receber por e-mail os novos editais da sua profissão e do seu estado.' },
+  interesse: { t:'Marque os editais de interesse', p:'Crie sua conta gratuita para marcar interesse e acompanhar os editais que importam para você.' },
+  outro: { t:'Crie sua conta gratuita', p:'Crie sua conta gratuita para usar este recurso. A busca por profissão e estado continua aberta.' }
+};
+function convidarCadastro(funcao){
+  const c = CONVITES_CADASTRO[funcao] || CONVITES_CADASTRO.outro;
+  const modal = document.getElementById('filtros-cadastro-modal'); if(!modal) return;
+  const h = modal.querySelector('h3'), p = modal.querySelector('p'); if(h) h.textContent = c.t; if(p) p.textContent = c.p;
+  registrarFunil('convite', { funcao: CONVITES_CADASTRO[funcao] ? funcao : 'outro' });
+  openModal('filtros-cadastro-modal');
+}
+function exigirCadastro(acao, funcao){
   if(ehCadastrado()) return true;
-  toast('Crie sua conta gratuita para ' + acao + '.');
-  nav('cadastro');
+  convidarCadastro(funcao || 'outro');
   return false;
 }
 /* Ligação cadastro ⇄ edital: do edital vai ao cadastro (e ao documento) e volta para o mesmo edital, no mesmo ponto */
@@ -4085,7 +4122,7 @@ function nav(view){
   window.scrollTo({top:0, behavior:'smooth'});
   const pc=document.getElementById('promo-cadastro'); if(pc) pc.style.display = userProfile ? 'none' : '';
   if(view === 'cadastro') iniciarCaptchaCadastro();
-  if(view === 'editais') applyFilters();
+  if(view === 'editais'){ applyFilters(); registrarFunil('visita_busca'); }
   if(['favoritos','alertas'].includes(view)) aplicarGateCadastro(view);
   if(view === 'pregoes') pregoesUsuarioCarregar();
   if(view === 'favoritos') renderFavoritos();
@@ -4223,6 +4260,25 @@ function scoreMini(score, label){
 }
 
 /* ================= CARD ================= */
+// Valor resumido para o cartão (aberto a todos os níveis): usa o primeiro valor informado no edital.
+function valorResumoCartao(o){
+  const vazio = v => !v || /^n[aã]o informado/i.test(String(v).trim());
+  const cand = [o.valorAtendimento, o.valorHora, o.valorMensal, o.valorMaximo].find(v=>!vazio(v));
+  if(!cand) return null;
+  return String(cand).replace(/\s*\(valor total estimado no edital, conforme PNCP\)/i, ' (total estimado)').slice(0, 90);
+}
+function cartaoValorHTML(o){
+  if(o.ehPregao) return '';
+  const v = valorResumoCartao(o);
+  return `<div style="margin-top:8px; font-size:13px; color:var(--ink-muted);"><strong style="color:var(--ink);">Valor:</strong> ${v ? esc(v) : 'não informado no edital'}</div>`;
+}
+// O link oficial do edital fica sempre aberto, em todos os níveis.
+function linkOficialDe(o){ return o.urlOficial || o.urlEdital || o.urlPncp || ''; }
+function cartaoLinkOficialHTML(o){
+  const u = linkOficialDe(o);
+  if(!u || o.ehPregao || !/^https?:\/\//i.test(u)) return '';
+  return `<a class="wa-btn" style="text-decoration:none; margin-right:6px;" href="${esc(u)}" target="_blank" rel="noopener" onclick="event.stopPropagation(); registrarFunil('clique_link_oficial', { profissao: ${JSON.stringify((o.profissoes||[])[0]||'').replace(/"/g,'&quot;')}, uf: '${esc(o.uf||'')}' })">🔗 Link oficial</a>`;
+}
 function renderCard(o){
   const div = document.createElement('div');
   div.className = 'op-card' + (o.ehPregao ? ' pregao' : '');
@@ -4242,7 +4298,8 @@ function renderCard(o){
           ${o.abertura ? `<span class="tag">Início: ${esc(o.abertura)}</span>` : ''}
           <span class="tag">Prazo: ${o.prazo}</span>
         </div>
-        <div style="margin-top:10px;"><button class="wa-btn" onclick="shareWhatsApp(${o.id})">↗ WhatsApp</button>${(adminAuthed && !o.ehPregao) ? `<button class="btn-editar-adm" onclick="editarDoDetalhe(${o.id})">✎ Editar (admin)</button><button class="btn-editar-adm" style="color:var(--teal); border-color:var(--teal);" title="Lê o edital e todos os anexos e prepara a análise pronta (use nos editais de interesse)" onclick="solicitarAnaliseEdital(${o.id})">🔎 Análise completa</button><button class="btn-editar-adm" style="color:var(--coral); border-color:var(--coral);" onclick="abrirConfirmExclusao(${o.id})">🗑 Excluir</button>` : ''}</div>
+        ${cartaoValorHTML(o)}
+        <div style="margin-top:10px;">${cartaoLinkOficialHTML(o)}<button class="wa-btn" onclick="shareWhatsApp(${o.id})">↗ WhatsApp</button>${(adminAuthed && !o.ehPregao) ? `<button class="btn-editar-adm" onclick="editarDoDetalhe(${o.id})">✎ Editar (admin)</button><button class="btn-editar-adm" style="color:var(--teal); border-color:var(--teal);" title="Lê o edital e todos os anexos e prepara a análise pronta (use nos editais de interesse)" onclick="solicitarAnaliseEdital(${o.id})">🔎 Análise completa</button><button class="btn-editar-adm" style="color:var(--coral); border-color:var(--coral);" onclick="abrirConfirmExclusao(${o.id})">🗑 Excluir</button>` : ''}</div>
       </div>
       <div class="op-right">
         <div style="display:flex; gap:4px;">
@@ -4691,7 +4748,7 @@ function registrarEvento(tipo, o){
   }catch(e){}
 }
 async function toggleFav(id){
-  if(!exigirCadastro('favoritar editais')) return;
+  if(!exigirCadastro('favoritar editais', 'favoritar')) return;
   if(!ehEssencial() && !favoritos.has(id) && favoritos.size >= MAX_FAVORITOS){   // limite só no plano gratuito; Pro e admin sem limite
     toast(`Você já tem ${MAX_FAVORITOS} editais favoritados — remova um para adicionar outro. No Plano Pro não há limite.`);
     return;
@@ -6034,7 +6091,7 @@ async function adMarcar(id, estado){
 }
 /* Triagem dentro do edital: "tenho interesse" (i) ou "não tenho interesse" (x). Os dois tiram o edital das listas de alertas e de aderentes. */
 async function interesseMarcar(id, estado){
-  if(!exigirCadastro('marcar interesse nos editais')) return;
+  if(!exigirCadastro('marcar interesse nos editais', 'interesse')) return;
   if(_adEstUser !== (userProfile && userProfile.id)) await adEstCarregar();
   const atual = _adEst[String(id)];
   await adMarcar(id, atual === estado ? '' : estado);
@@ -6335,11 +6392,11 @@ function applyFilters(){
   atualizarOrdenarPro();
   // Filtros são só para quem tem cadastro (a busca por texto continua livre).
   if(!userProfile && !adminAuthed){
-    const _ids = ['f-prof','f-tipo','f-mod','f-abr','f-pub','f-uf','f-org','f-sit','f-sort'];
+    const _ids = ['f-tipo','f-mod','f-abr','f-pub','f-org','f-sit','f-sort'];   // profissão e UF ficam livres para o visitante
     if(_ids.some(i=>document.getElementById(i).value) || filtroRadar || filtroSomenteComIndice){
       _ids.forEach(i=>document.getElementById(i).value='');
       filtroRadar = null; filtroSomenteComIndice = false;
-      toast('Crie seu cadastro gratuito para usar os filtros.');
+      convidarCadastro('filtro_extra');
     }
   }
   const busca = _normBusca(document.getElementById('ed-search').value.trim());
@@ -6400,6 +6457,7 @@ function applyFilters(){
 }
 let _pagAssinaturaEd = '';
 ['f-prof','f-tipo','f-mod','f-abr','f-pub','f-uf','f-org','f-sit','f-sort'].forEach(id=>document.getElementById(id).addEventListener('change', applyFilters));
+['f-prof','f-uf'].forEach(id=>document.getElementById(id).addEventListener('change', registrarBuscaFunil));
 document.getElementById('ed-search').addEventListener('input', applyFilters);
 // Visitante que tenta usar um filtro: abre o convite ao cadastro (a busca por texto segue livre).
 (function(){
@@ -6407,11 +6465,13 @@ document.getElementById('ed-search').addEventListener('input', applyFilters);
   if(!painel) return;
   const barrar = e=>{
     if(userProfile || adminAuthed) return;
-    if(!e.target.closest('.filter-field')) return;
+    const campo = e.target.closest('.filter-field');
+    if(!campo) return;
+    if(campo.querySelector('#f-prof, #f-uf')) return;   // filtros livres para o visitante
     if(e.type === 'keydown' && e.key === 'Tab') return;
     e.preventDefault(); e.stopPropagation();
     if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
-    openModal('filtros-cadastro-modal');
+    if(e.type === 'pointerdown' || e.type === 'keydown') convidarCadastro('filtro_extra');
   };
   ['pointerdown','mousedown','touchstart','click','keydown'].forEach(t=>painel.addEventListener(t, barrar, true));
 })();
@@ -6965,7 +7025,7 @@ async function consultarOrgao(cnpj, id){
 // Painel 'Sobre o órgão' desativado na página do edital (a situação financeira fica só na ficha do cliente da consultoria)
 function brl(v){ return Number(v).toLocaleString('pt-BR', {style:'currency', currency:'BRL'}); }
 async function solicitarPlanoEssencial(){
-  if(!userProfile){ toast('Crie sua conta gratuita ou entre para assinar o plano Transformare Pro.'); nav('cadastro'); return; }
+  if(!userProfile){ convidarCadastro('anexo'); return; }
   if(userProfile.plano === 'essencial'){ toast('Você já está no plano Transformare Pro.'); return; }
   radarEvento('abrir_planos_pro');
   abrirPlanosModal();
@@ -9102,6 +9162,7 @@ async function userSignup(){
   if(erroPerfil){ msg.textContent = 'Conta criada, mas houve um erro ao salvar o perfil: ' + erroPerfil.message; }
 
   await carregarPerfilUsuario(data.user);
+  try{ _sb.from('eventos_funil').insert({ tipo:'cadastro_concluido', aparelho: /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent) ? 'celular' : 'computador', logado:true }).then(()=>{}, ()=>{}); }catch(_){}
   await gravarSenhaAlfa();
   Object.assign(userProfile, extra);
   if(profOutra) await enviarSugestaoProfissao(profOutra, userProfile);
