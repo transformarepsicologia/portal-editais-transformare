@@ -14422,6 +14422,31 @@ function l2Render(){
       </div>${aberto ? l2Painel(o) : ''}</div>`;
   }).join('');
 }
+// Seleção para excluir contatos adicionados por engano (só os que ainda não foram contatados).
+const _l2Sel = new Set();
+function l2Sel(id, on){
+  if(on) _l2Sel.add(id); else _l2Sel.delete(id);
+  const n = _l2Sel.size, ex = document.getElementById('l2-btn-excluir'), lm = document.getElementById('l2-btn-limpar');
+  if(ex){ ex.disabled = !n; ex.textContent = '🗑 Excluir ' + (n ? n + ' marcado' + (n > 1 ? 's' : '') : 'marcados'); }
+  if(lm) lm.disabled = !n;
+}
+function l2SelLimpar(){ _l2Sel.clear(); l2Render(); }
+function l2SelTodos(oid){
+  const o = oportunidades.find(x=>x.id === oid); if(!o) return;
+  l2Candidatos(o).slice(0, 30).forEach(p=>{ if(!(p.qtd_envios || l2Envios(p.id).length)) _l2Sel.add(p.id); });
+  l2Render();
+}
+async function l2ExcluirSel(){
+  const ids = [..._l2Sel].filter(id=>{ const p = prospectos.find(x=>x.id === id); return p && !(p.qtd_envios || l2Envios(p.id).length); });
+  if(!ids.length){ _l2Sel.clear(); l2Render(); return; }
+  if(!confirm('Excluir ' + ids.length + ' contato' + (ids.length > 1 ? 's' : '') + ' da base de prospecção? Isso não pode ser desfeito.')) return;
+  const { error } = await _sb.from('prospectos_whatsapp').delete().in('id', ids);
+  if(error){ toast('Não consegui excluir: ' + error.message); return; }
+  const set = new Set(ids);
+  for(let i = prospectos.length - 1; i >= 0; i--) if(set.has(prospectos[i].id)) prospectos.splice(i, 1);
+  _l2Sel.clear(); l2Render();
+  toast(ids.length + ' contato' + (ids.length > 1 ? 's excluídos' : ' excluído') + '.');
+}
 function l2Alternar(id){ _l2Aberto = _l2Aberto === id ? null : id; _l2Msgs = {}; l2Render(); }
 function l2Painel(o){
   const profs = [...new Set((o.profissoes || []).map(x=>canonProfissao(x)).filter(Boolean))];
@@ -14429,8 +14454,12 @@ function l2Painel(o){
   const linhas = cands.slice(0, 30).map(p=>{
     const bloq = p.status === 'nao_contatar' || p.autorizacao === 'recusou';
     const b = (canal, rot, ok) => ok ? `<button type="button" class="btn-ghost" style="font-size:12.5px;" onclick="l2Enviar(${p.id}, ${o.id}, '${canal}')">${rot}</button>` : '';
+    const jaContatado = !!(p.qtd_envios || l2Envios(p.id).length);
     return `<div style="padding:10px 0; border-top:1px solid var(--border-soft);">
-      <strong>${esc(p.nome || '(sem nome)')}</strong> <span style="font-size:12px; color:var(--ink-dim);">· ${esc(p.profissao || '')} · ${esc([p.cidade, p.uf].filter(Boolean).join('/'))}</span>
+      <label style="display:flex; gap:8px; align-items:baseline; cursor:${jaContatado ? 'not-allowed' : 'pointer'};" title="${jaContatado ? 'Já contatado: não pode ser excluído por aqui (preserva o histórico)' : 'Marcar para excluir'}">
+        <input type="checkbox" ${jaContatado ? 'disabled' : ''} ${_l2Sel.has(p.id) ? 'checked' : ''} onchange="l2Sel(${p.id}, this.checked)">
+        <span><strong>${esc(p.nome || '(sem nome)')}</strong> <span style="font-size:12px; color:var(--ink-dim);">· ${esc(p.profissao || '')} · ${esc([p.cidade, p.uf].filter(Boolean).join('/'))}</span></span>
+      </label>
       ${l2Aviso(p, o)}
       ${bloq ? '' : `<details style="margin:6px 0;"><summary style="cursor:pointer; font-size:12.5px;">Ver ou editar a mensagem</summary><textarea rows="10" style="width:100%; margin-top:6px;" oninput="_l2Msgs[${p.id}] = this.value">${esc(_l2Msgs[p.id] || l2Mensagem(p, o))}</textarea></details>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">${b('whatsapp', '📲 WhatsApp', !!p.telefone)}${b('instagram', '📷 Instagram', !!p.instagram)}${b('email', '✉️ E-mail', !!p.email)}</div>`}
@@ -14453,6 +14482,12 @@ function l2Painel(o){
     <div id="l2-status" style="font-size:12.5px; color:var(--ink-muted); margin-top:6px;"></div>
     <div style="font-weight:600; font-size:13.5px; margin:14px 0 4px;">2. Disparar (${cands.length} contato${cands.length === 1 ? '' : 's'})</div>
     <label style="display:flex; gap:6px; align-items:center; font-size:12.5px; margin-bottom:6px;"><input type="checkbox" ${_l2SoCidade ? 'checked' : ''} onchange="_l2SoCidade = this.checked; l2Render()"> Só a cidade do edital (desmarque para o estado todo)</label>
+    ${linhas ? `<div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; padding:8px 10px; margin:4px 0 2px; border:1px dashed var(--border-soft); border-radius:10px;">
+      <span style="font-size:12.5px; color:var(--ink-muted);">Adicionou por engano?</span>
+      <button type="button" class="btn-ghost" style="font-size:12px;" onclick="l2SelTodos(${o.id})">Marcar todos os mostrados</button>
+      <button type="button" id="l2-btn-limpar" class="btn-ghost" style="font-size:12px;" onclick="l2SelLimpar()" ${_l2Sel.size ? '' : 'disabled'}>Limpar</button>
+      <button type="button" id="l2-btn-excluir" class="btn-ghost" style="font-size:12px; color:var(--coral); border-color:var(--coral);" onclick="l2ExcluirSel()" ${_l2Sel.size ? '' : 'disabled'}>🗑 Excluir ${_l2Sel.size ? _l2Sel.size + ' marcado' + (_l2Sel.size > 1 ? 's' : '') : 'marcados'}</button>
+    </div>` : ''}
     ${linhas || '<div style="font-size:12.5px; color:var(--ink-dim);">Nenhum contato com esse perfil ainda.</div>'}
   </div>`;
 }
