@@ -2163,6 +2163,8 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
   <div class="admin-tabpanel active" id="admin-tab-hoje">
     <div class="section-title" style="font-size:17px; margin-top:4px;">O que precisa da sua atenção</div>
     <p class="section-sub">Contagens ao vivo. Clique em um cartão para ir direto à tarefa.</p>
+    <div id="status-fontes-aviso-hoje"></div>
+    <div id="hoje-leituras-falhas"></div>
     <div id="hoje-prioridade"></div>
     <div class="admin-stats" id="hoje-cards"></div>
     <div class="section-title" style="font-size:15px; margin-top:8px;">Editais com problema</div>
@@ -14597,6 +14599,33 @@ function ehContratacaoDeFornecedor(objeto){
   return /\b(ltda|eireli|epp|s\/s|s\.s\.|mei|sociedade simples|sociedade unipessoal|s\.a\.)\b|\s-\s*me\b|\bme,/.test(nome);
 }
 const _contagensHoje = { pncp:null, diario:null, leadsNovos:null, indicePend:null, foraCatalogo:null, fornecedorPendentes:[] };
+// Análises completas pedidas cuja leitura no PNCP falhou (3 tentativas) nas últimas 48 h: avisa e permite tentar de novo.
+let _leiturasFalhas = [];
+async function carregarLeiturasFalhas(){
+  const box = document.getElementById('hoje-leituras-falhas'); if(!box || !_sb) return;
+  try{
+    const desde = new Date(Date.now() - 48*3600*1000).toISOString();
+    const { data: pacs } = await _sb.from('triagem_pacotes').select('numero_controle, erro').eq('status','manual').gte('atualizado_em', desde);
+    const nums = (pacs||[]).map(p=>p.numero_controle);
+    let falhas = [];
+    if(nums.length){
+      const { data: pend } = await _sb.from('credenciamentos_pendentes').select('numero_controle_pncp').in('numero_controle_pncp', nums).not('analise_solicitada_em','is',null);
+      const ok = new Set((pend||[]).map(r=>r.numero_controle_pncp));
+      falhas = (pacs||[]).filter(p=>ok.has(p.numero_controle));
+    }
+    _leiturasFalhas = falhas.map(f=>f.numero_controle);
+    box.innerHTML = falhas.length
+      ? `<div class="status-aviso indisponivel" style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;"><span class="dot"></span><span style="flex:1; min-width:200px;">⚠ ${falhas.length} análise${falhas.length>1?'s completas':' completa'} não pôde${falhas.length>1?'ram':''} ler o edital no PNCP (3 tentativas, provável lentidão do PNCP). Último motivo: ${esc((falhas[0].erro||'').slice(0,120))}</span><button class="btn-ghost" onclick="tentarLeiturasFalhasDeNovo()">↻ Tentar de novo</button></div>`
+      : '';
+  }catch(e){ box.innerHTML = ''; }
+}
+async function tentarLeiturasFalhasDeNovo(){
+  if(!_leiturasFalhas.length) return;
+  const { error } = await _sb.from('credenciamentos_pendentes').update({ analise_solicitada_em: new Date().toISOString() }).in('numero_controle_pncp', _leiturasFalhas);
+  if(error){ toast('Não consegui reenviar: ' + error.message); return; }
+  toast('Reenviei ' + _leiturasFalhas.length + ' leitura(s) para a fila. A tentativa ocorre em até 5 minutos.');
+  carregarLeiturasFalhas();
+}
 async function carregarContagensHoje(){
   if(!_sb){ renderHoje(); return; }
   const cont = async (tabela, filtro) => {
@@ -14620,6 +14649,7 @@ async function carregarContagensHoje(){
   }catch(e){ /* sem a lista, o resto da tela segue */ }
   Object.assign(_contagensHoje, {pncp, diario, leadsNovos, indicePend, pedidosPlano, foraCatalogo, fornecedorPendentes});
   renderHoje();
+  carregarLeiturasFalhas();
 }
 function _setBadge(id, n){
   const b = document.getElementById(id); if(!b) return;
@@ -14977,6 +15007,8 @@ function renderStatusAdmin(){
   const boxPncp = document.getElementById('status-fontes-aviso-pncp');
   const boxDiario = document.getElementById('status-fontes-aviso-diario');
   if(boxPncp) boxPncp.innerHTML = statusAvisoBox('pncp');
+  const boxHoje = document.getElementById('status-fontes-aviso-hoje');
+  if(boxHoje) boxHoje.innerHTML = statusAvisoBox('pncp');
   if(boxDiario) boxDiario.innerHTML = statusAvisoBox('querido_diario');
 }
 
