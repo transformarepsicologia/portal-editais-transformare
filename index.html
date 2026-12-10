@@ -4265,14 +4265,18 @@ function scoreMini(score, label){
 // Valor resumido para o cartão (aberto a todos os níveis): usa o primeiro valor informado no edital.
 function valorResumoCartao(o){
   const vazio = v => !v || /^n[aã]o informado/i.test(String(v).trim());
-  const cand = [o.valorAtendimento, o.valorHora, o.valorMensal, o.valorMaximo].find(v=>!vazio(v));
-  if(!cand) return null;
-  return String(cand).replace(/\s*\(valor total estimado no edital, conforme PNCP\)/i, ' (total estimado)').slice(0, 90);
+  const cand = [o.valorAtendimento, o.valorHora, o.valorMensal].find(v=>!vazio(v));
+  if(cand) return { t: String(cand).replace(/\s*\(valor total estimado no edital, conforme PNCP\)/i, ' (total estimado)').slice(0, 90), global:false };
+  // sem valor por atendimento/hora/mês: mostra o valor global do edital, bem identificado
+  const vm = String(o.valorMaximo||'').trim();
+  const g = /^\d+(\.\d+)?$/.test(vm) ? Number(vm) : parseMoneyValue(vm);
+  if(g) return { t: 'R$ ' + g.toLocaleString('pt-BR',{minimumFractionDigits:2, maximumFractionDigits:2}) + ' (global do edital, não é por atendimento)', global:true };
+  return null;
 }
 function cartaoValorHTML(o){
   if(o.ehPregao) return '';
   const v = valorResumoCartao(o);
-  return `<div style="margin-top:8px; font-size:13px; color:var(--ink-muted);"><strong style="color:var(--ink);">Valor:</strong> ${v ? esc(v) : 'não informado no edital'}</div>`;
+  return `<div style="margin-top:8px; font-size:13px; color:var(--ink-muted);"><strong style="color:var(--ink);">Valor:</strong> ${v ? esc(v.t) : 'não informado no edital'}</div>`;
 }
 // O link oficial do edital fica sempre aberto, em todos os níveis.
 function linkOficialDe(o){ return o.urlOficial || o.urlEdital || o.urlPncp || ''; }
@@ -4357,11 +4361,24 @@ function parseMoneyValue(str){
 }
 // Faixa de valores quando o edital tem vários: "R$ 100,00 a R$ 185,12". Junta o valor por atendimento
 // e o primeiro "R$" de cada linha da lista de remuneração. Com um valor só (ou nenhum), devolve null.
+// Linha de remuneração que traz o valor GLOBAL do item (total estimado no período), não o valor por atendimento.
+const ehLinhaGlobal = t => /^\s*Valor global/i.test(String(t||''));
+function remuneracaoGlobalResumo(o){
+  const lista = (o.remuneracao||[]).filter(Boolean);
+  const globais = lista.filter(ehLinhaGlobal);
+  if(!globais.length || globais.length !== lista.filter(t=>!/^…/.test(t)).length) return null;   // só quando todos os valores são globais
+  const vals = [];
+  globais.forEach(t => { const m = String(t).match(/R\$\s*(\d{1,3}(?:\.\d{3})*(?:,\d{2})?|\d+(?:,\d{2})?)/); if(m){ const n = parseFloat(m[1].replace(/\./g,'').replace(',','.')); if(!isNaN(n)) vals.push(n); } });
+  if(!vals.length) return null;
+  const f = n => 'R$ ' + n.toLocaleString('pt-BR',{minimumFractionDigits:2, maximumFractionDigits:2});
+  const mn = Math.min(...vals), mx = Math.max(...vals);
+  return 'Só valores globais por item: ' + (mn === mx ? f(mn) : f(mn) + ' a ' + f(mx)) + ' (total estimado, não é por atendimento)';
+}
 function remuneracaoFaixa(o){
   const vals = [];
   const pega = t => { const m = String(t||'').match(/R\$\s*(\d{1,3}(?:\.\d{3})*(?:,\d{2})?|\d+(?:,\d{2})?)/); if(m){ const n = parseFloat(m[1].replace(/\./g,'').replace(',','.')); if(!isNaN(n)) vals.push(n); } };
   pega(o.valorAtendimento);
-  (o.remuneracao||[]).forEach(pega);
+  (o.remuneracao||[]).forEach(t => { if(!ehLinhaGlobal(t)) pega(t); });
   if(vals.length < 2) return null;
   const mn = Math.min(...vals), mx = Math.max(...vals);
   if(mn === mx) return null;
@@ -6665,6 +6682,7 @@ function openDetalhe(id){
   const scoreClass = !temIndice ? 'vazio' : (o.indice>=4 ? 'alta' : (o.indice>=3 ? 'media' : 'baixa'));
   const checks = docChecks[id] || {};
   const remuneracaoResumo = remuneracaoFaixa(o)
+    || remuneracaoGlobalResumo(o)
     || ((o.remuneracao && o.remuneracao.length)
     ? (o.remuneracao.length > 1 ? `${o.remuneracao[0]} (+${o.remuneracao.length - 1})` : o.remuneracao[0])
     : (o.valorAtendimento && o.valorAtendimento.startsWith('Não') ? (o.valorMensal && !o.valorMensal.startsWith('Não') ? o.valorMensal : 'Não informado no edital') : o.valorAtendimento));
@@ -7515,7 +7533,7 @@ function portaisDocsPanelHTML(){
 // Sem item que cite a profissão, mantém o valor geral do edital (o menor, como antes) e avisa.
 function valorPorProfissao(o, u){
   const geral = parseMoneyValue(o.valorAtendimento);
-  const itens = (o.remuneracao || []).map(t => ({ t:String(t || ''), v:parseMoneyValue(t) })).filter(x => x.v);
+  const itens = (o.remuneracao || []).filter(t => !ehLinhaGlobal(t)).map(t => ({ t:String(t || ''), v:parseMoneyValue(t) })).filter(x => x.v);
   const profs = (u && u.profs) || [];
   if(itens.length < 2 || !profs.length) return { v:geral, rotulo:'', especifico:false, varios:itens.length > 1 };
   const termos = new Set();
