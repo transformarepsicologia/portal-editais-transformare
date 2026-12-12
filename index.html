@@ -4487,14 +4487,21 @@ function botaoPncpHTML(o){
   return `<a class="btn-ghost" href="${pn}" target="_blank" rel="noopener" style="display:inline-block;">Ver edital ↗</a>`;
 }
 function temPncpReal(o){ return !!(o && o.urlPncp && /pncp\.gov\.br\/app\/editais\/\d{14}\//i.test(o.urlPncp)); }
-// O WhatsApp trata sequências soltas de 11 ou 14 dígitos (CPF/CNPJ) como chave Pix e
-// adiciona o botão "Copiar chave Pix". Formatamos esses números com pontuação para evitar.
+// O WhatsApp trata CPF e CNPJ (11 ou 14 dígitos, COM ou SEM pontuação) como chave Pix e
+// adiciona o botão "Copiar chave Pix". Por isso o CNPJ do número do edital não vai no texto:
+// "88577416000118-1-000255/2026" vira "nº 000255/2026 (PNCP)". Qualquer outro CPF/CNPJ solto
+// é separado por espaços, o que o WhatsApp não reconhece como chave.
+function waNumeroEdital(t){
+  const s = String(t == null ? '' : t).trim();
+  const m = s.match(/^\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}-\d+-(\d+)\/(\d{4})$/);
+  if(m) return 'nº ' + m[1] + '/' + m[2] + ' (PNCP)';
+  return waSemPix(s);
+}
 function waSemPix(t){
-  return String(t == null ? '' : t).replace(/\d{11,}/g, m=>{
-    if(m.length === 14) return m.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, '$1.$2.$3/$4-$5');
-    if(m.length === 11) return m.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
-    return m.slice(0,6) + '.' + m.slice(6);
-  });
+  return String(t == null ? '' : t)
+    .replace(/\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/g, m=>m.replace(/[.\/-]/g, ' '))
+    .replace(/\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g, m=>m.replace(/[.-]/g, ' '))
+    .replace(/\d{11,}/g, m=>m.replace(/(\d{4})(?=\d)/g, '$1 '));
 }
 function shareWhatsApp(id){
   const o = oportunidades.find(x=>x.id===id);
@@ -4504,7 +4511,7 @@ function shareWhatsApp(id){
   const partes = [
     `📡 *Radar Transformare — Portal de Editais*`,
     '',
-    `*${waSemPix(o.edital)}*`,
+    `*${waNumeroEdital(o.edital)}*`,
     waSemPix(o.objeto),
     `Órgão: ${waSemPix(o.orgao)} — ${o.uf}`,
     `Prazo: ${o.prazo}`,
@@ -4598,7 +4605,7 @@ function avisosMensagem(nome, lista, pro){
   } else L.push((pro ? 'Saíram' : 'Surgiram') + ' no Radar ' + n + ' editais que combinam com o seu perfil e com os seus alertas:');
   lista.slice(0, 5).forEach(x=>{
     const o = x.o;
-    L.push('', '*' + o.edital + '*', 'Órgão: ' + o.orgao + ' — ' + (o.cidade ? o.cidade + '/' : '') + o.uf);
+    L.push('', '*' + waNumeroEdital(o.edital) + '*', 'Órgão: ' + waSemPix(o.orgao) + ' — ' + (o.cidade ? o.cidade + '/' : '') + o.uf);
     if(x.aderente){
       const mot = pro ? (x.ad.motivos || []).filter(m=>!/^⚠/.test(m)).slice(0, 3).join(' · ') : '';
       L.push('Aderência: ' + x.ad.pct + '%' + (mot ? ' (' + mot + ')' : '') + (x.alerta ? ' · combina com o seu alerta' : ''));
