@@ -4492,9 +4492,8 @@ function temPncpReal(o){ return !!(o && o.urlPncp && /pncp\.gov\.br\/app\/editai
 // "88577416000118-1-000255/2026" vira "nº 000255/2026 (PNCP)". Qualquer outro CPF/CNPJ solto
 // é separado por espaços, o que o WhatsApp não reconhece como chave.
 function waNumeroEdital(t){
-  const s = String(t == null ? '' : t).trim();
-  const m = s.match(/^\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}-\d+-(\d+)\/(\d{4})$/);
-  if(m) return 'nº ' + m[1] + '/' + m[2] + ' (PNCP)';
+  // número PNCP (CNPJ-1-sequencial/ano) em qualquer posição do texto: tira o CNPJ e deixa "nº sequencial/ano (PNCP)"
+  const s = String(t == null ? '' : t).trim().replace(/\b\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}-\d+-(\d+)\/(\d{4})/g, 'nº $1/$2 (PNCP)');
   return waSemPix(s);
 }
 function waSemPix(t){
