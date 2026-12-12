@@ -2962,7 +2962,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
       </div>
       <div class="two-col">
         <div class="form-row"><label>Abrangência</label><select id="af-abr"><option>Municipal</option><option>Regional</option><option>Estadual</option><option>Nacional</option></select></div>
-        <div class="form-row"><label>Situação</label><select id="af-sit"><option>Próximo da abertura</option><option>Aberto</option><option>Próximo do encerramento</option><option>Encerrado</option><option>Prazo não informado</option><option>Prazo a confirmar</option><option>Suspenso</option><option>Revogado</option><option>Anulado</option><option>Retificado</option><option>Em análise</option></select></div>
+        <div class="form-row"><label>Situação</label><select id="af-sit"><option>Próximo da abertura</option><option>Aberto</option><option>Próximo do encerramento</option><option>Encerrado</option><option>Prazo não informado</option><option>Prazo a confirmar</option><option>Suspenso</option><option>Revogado</option><option>Anulado</option><option>Excluído do PNCP</option><option>Retificado</option><option>Em análise</option></select></div>
       </div>
       <div class="form-row"><label>Índice Transformare (1–5)</label><select id="af-indice"><option value="" selected>— Ainda não avaliado —</option><option value="1">1 — Baixa</option><option value="2">2 — Baixa</option><option value="3">3 — Média</option><option value="4">4 — Alta</option><option value="5">5 — Alta</option></select></div>
       <div class="two-col">
@@ -3569,14 +3569,14 @@ const ABRANGENCIAS = ["Nacional","Estadual","Regional","Municipal"];
 // Clínica = o edital exige equipe multidisciplinar, então só uma clínica consegue atender.
 const PUBLICOS = ["Pessoa Física (PF)","Pessoa Jurídica (PJ)","Clínica (equipe multidisciplinar)"];
 function publicoTexto(o){ return (o.aceitaContratacao && o.aceitaContratacao.length) ? o.aceitaContratacao.join(', ') : 'Não informado'; }
-const SITUACOES = ["Próximo da abertura","Aberto","Próximo do encerramento","Encerrado","Suspenso","Revogado","Anulado","Retificado","Em análise","Prazo não informado","Prazo a confirmar"];
+const SITUACOES = ["Próximo da abertura","Aberto","Próximo do encerramento","Encerrado","Suspenso","Revogado","Anulado","Excluído do PNCP","Retificado","Em análise","Prazo não informado","Prazo a confirmar"];
 // Situação do PNCP (situacaoCompraNome) → situação do portal.
 const SITUACAO_PNCP = {'revogada':'Revogado','revogado':'Revogado','anulada':'Anulado','anulado':'Anulado','suspensa':'Suspenso','suspenso':'Suspenso'};
 // "Divulgada no PNCP" só diz que o edital foi publicado — não significa que está aberto.
 // A situação exibida sai das datas, como na página do PNCP: antes do início do recebimento de propostas = Próximo da abertura;
 // do início até o fim (ou sem data de fim, prazo indeterminado) = Aberto, e Próximo do encerramento nos últimos 7 dias; depois do fim = Encerrado; sem prazo válido = Prazo não informado. Situações manuais
 // (Em análise, Retificado, Suspenso) e "Aberto" sem prazo (fluxo contínuo) são mantidas.
-const SITUACOES_MANUAIS = ['Suspenso','Revogado','Anulado','Retificado','Em análise'];
+const SITUACOES_MANUAIS = ['Suspenso','Revogado','Anulado','Excluído do PNCP','Retificado','Em análise'];
 // Situação que vai para o banco: as manuais (Suspenso, Revogado...) ficam como o analista marcou; todas as outras saem das datas.
 function situacaoParaSalvar(o){
   const manual = SITUACAO_PNCP[String(o.situacao||'').trim().toLowerCase()] || o.situacao;
@@ -3589,7 +3589,7 @@ function situacaoParaSalvar(o){
 function situacaoExibida(o){
   let s = o.situacao || '';
   s = SITUACAO_PNCP[String(s).trim().toLowerCase()] || s;
-  if(['Em análise','Retificado','Suspenso','Revogado','Anulado'].includes(s)) return s;
+  if(['Em análise','Retificado','Suspenso','Revogado','Anulado','Excluído do PNCP'].includes(s)) return s;
   const d = parseDate(o.prazo);
   // Recebimento de propostas ainda não começou: "Próximo da abertura".
   const dAb = parseDate(o.abertura);
@@ -3852,7 +3852,7 @@ function prazoCurtoAvisoHTML(o){
   if(o.ehPregao) return '';
   const dias = diasParaPrazo(o);
   if(dias === null || dias < 0 || dias >= PRAZO_CURTO_DIAS) return '';
-  if(['Encerrado','Revogado','Anulado','Suspenso'].includes(situacaoExibida(o))) return '';
+  if(['Encerrado','Revogado','Anulado','Suspenso','Excluído do PNCP'].includes(situacaoExibida(o))) return '';
   return ` <span class="badge" style="background:rgba(245,158,11,.18); color:#b45309;" title="O prazo para se inscrever termina em poucos dias. Confira com o órgão se há prorrogação.">⏳ Prazo curto: ${dias === 0 ? 'termina hoje' : dias + ' dia(s)'}</span>`;
 }
 // Ordena por prazo; editais sem data (indeterminado ou não informado) vão para o fim
@@ -4233,8 +4233,15 @@ function pagIr(chave, delta, total){
   const alvo = document.getElementById(chave === 'ed' ? 'ed-list' : chave === 'fav' ? 'fav-list' : chave === 'cx' ? 'caixa-entrada-lista' : chave === 'do' ? 'diario-oficial-lista' : 'usuarios-cadastrados-lista');
   if(alvo) alvo.scrollIntoView({behavior:'smooth', block:'start'});
 }
+// Edital que o PNCP retirou da página oficial: o cliente precisa saber antes de tentar se inscrever.
+function excluidoPncpAvisoHTML(o, completo){
+  if(situacaoExibida(o) !== 'Excluído do PNCP') return '';
+  return completo
+    ? '<div class="panel" style="margin:12px 0; border-left:3px solid var(--amber);"><strong>O PNCP retirou este edital da página oficial.</strong><div style="font-size:13.5px; color:var(--ink-muted); margin-top:4px;">Isso pode ser uma correção ou uma nova publicação do órgão. Confira com a prefeitura ou o órgão se o credenciamento continua válido antes de reunir os documentos.</div></div>'
+    : ' <span class="caption" style="margin:0; color:var(--amber);" title="Confira com o órgão se o credenciamento continua válido">⚠ Retirado do PNCP</span>';
+}
 function badgeClass(s){
-  return {"Aberto":"aberto","Próximo do encerramento":"encerrando","Em análise":"analise","Retificado":"retificado","Encerrado":"encerrado","Suspenso":"suspenso","Revogado":"suspenso","Anulado":"suspenso","Prazo não informado":"divulgada","Prazo a confirmar":"divulgada","Próximo da abertura":"analise"}[s] || "aberto";
+  return {"Aberto":"aberto","Próximo do encerramento":"encerrando","Em análise":"analise","Retificado":"retificado","Encerrado":"encerrado","Suspenso":"suspenso","Revogado":"suspenso","Anulado":"suspenso","Excluído do PNCP":"suspenso","Prazo não informado":"divulgada","Prazo a confirmar":"divulgada","Próximo da abertura":"analise"}[s] || "aberto";
 }
 // "Inscrições próximas": prazo dentro dos próximos 7 dias (e ainda não vencido).
 const DIAS_INSCRICAO_PROXIMA = 7;
@@ -4312,7 +4319,7 @@ function renderCard(o){
           <button class="compare-btn ${isCmp?'active':''}" onclick="toggleCompare(${o.id})" title="${ehPro()?'Adicionar à comparação':'Comparar editais é do Plano Pro'}">${!ehPro()?'🔒 Comparar':(isCmp?'✓ Comparando':'⇄ Comparar')}</button>
           <button class="fav-btn ${isFav?'active':''}" onclick="toggleFav(${o.id})" title="Favoritar">${isFav?'★':'☆'}</button>
         </div>
-        <span class="badge ${badgeClass(situacaoExibida(o))}">${situacaoExibida(o)}</span>${prazoCurtoAvisoHTML(o)}
+        <span class="badge ${badgeClass(situacaoExibida(o))}">${situacaoExibida(o)}</span>${prazoCurtoAvisoHTML(o)}${excluidoPncpAvisoHTML(o, false)}
         ${inscricaoProximaHTML(o)}
         ${(o.indice != null && !ehPro()) ? travaProHTML('Índice Transformare', true) : scoreMini(o.indice, o.indiceLabel)}
       </div>
@@ -4639,7 +4646,7 @@ async function avisosGerarFila(silencioso){
     const itens = eds.length ? await avisosPaginar(()=>_sb.from('fila_whatsapp_editais').select('user_id,edital_id').in('edital_id', eds.map(x=>x.id)).order('edital_id').order('user_id')) : [];
     const jaTem = new Set(itens.map(x=>x.user_id + ':' + x.edital_id));
     const visCli = o => (!o.problemaDescricao || soPendenciaDeAuditoria(o)) && !prazoCurtoDemais(o);
-    const abertos = oportunidades.filter(o=>o.origemSupabase && situacaoExibida(o) !== 'Encerrado' && visCli(o));
+    const abertos = oportunidades.filter(o=>o.origemSupabase && situacaoExibida(o) !== 'Encerrado' && situacaoExibida(o) !== 'Excluído do PNCP' && visCli(o));
     for(const p of perfis){
       const u = perfilDeLinha(p);
       const crit = critDe(p), comAlerta = temAlerta(p), comPerfil = (u.profs || []).length > 0;
@@ -6727,6 +6734,7 @@ function openDetalhe(id){
             ${inscricaoProximaHTML(o)}
             ${profTagsResumo(o.profissoes,5)}
           </div>
+          ${excluidoPncpAvisoHTML(o, true)}
           ${o.ehPregao ? pregaoAcompHTML(o) : ''}
 
           <div class="quick-facts">
@@ -8640,7 +8648,7 @@ function opEditaisNovos(){
   const out = [];
   oportunidades.forEach(o=>{
     if(!o.criadoEmISO || new Date(o.criadoEmISO).getTime() < corte) return;
-    if(!visivelAoCliente(o) || situacaoExibida(o) === 'Encerrado') return;
+    if(!visivelAoCliente(o) || situacaoExibida(o) === 'Encerrado' || situacaoExibida(o) === 'Excluído do PNCP') return;
     if(sinoVistos.has(o.id) || favoritos.has(o.id) || opEmAndamento(o) || _adEst[String(o.id)]) return;
     let pct = null;
     try{ if((userProfile.profs || []).length){ const a = calcularAderencia(o, userProfile); pct = a.pct; } }catch(e){}
@@ -15644,7 +15652,7 @@ async function dashCarregar(){
   const soma = (l)=>l.reduce((a,k)=>a+(Number(sit[k])||0),0);
   const abertos = soma(['Aberto','Próximo do encerramento','Retificado','Divulgada no PNCP']);
   const breve = soma(['Próximo da abertura']);
-  const fechados = soma(['Encerrado','Revogado','Anulado','Suspenso']);
+  const fechados = soma(['Encerrado','Revogado','Anulado','Suspenso','Excluído do PNCP']);
   const outros = (Number(r.editais.total)||0) - abertos - breve - fechados;
   const v = r.visitas || {}, u = r.usuarios || {}, pg = r.pregoes || {}, cr = r.credenciamentos || {};
   const serie = r.serie || [];
