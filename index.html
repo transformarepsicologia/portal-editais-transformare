@@ -1173,6 +1173,7 @@ footer.site-footer{border-top:1px solid var(--border-soft); padding:30px 28px; t
   header.topbar nav.main-nav button.nav-cta{margin:4px 0 0; padding:11px 14px;}
 }
 .cert-card.cert-vencida{border:1px solid var(--coral,#e8665a); background:rgba(232,102,90,.08);}
+.cert-card.cert-ok{border:1px solid var(--teal); background:rgba(47,217,196,.05);}
 .cert-card.cert-vencida .cert-titulo, .cert-card.cert-vencida a.cert-titulo{color:var(--coral,#e8665a) !important;}
 @media (max-width:760px){ header.topbar nav.main-nav{right:16px;} }
 /* Celular: o rótulo do topo mostra só "Monitoramento contínuo" */
@@ -5227,7 +5228,8 @@ function certLinhaHTML(c, pre){
   const sem = !!podeAnotar && certSemVal(c.chave);
   const iso = podeAnotar && !sem ? ((userProfile.documentosRaw.certidoesVenc || {})[c.chave] || '') : '';
   const vencida = !!iso && Math.round((new Date(iso + 'T12:00:00') - new Date()) / 86400000) < 0;
-  return `<div class="cert-card${vencida ? ' cert-vencida' : ''}">
+  const emDia = !vencida && logado && (!!iso || sem || !!certArqInfo(c.chave));   // verde: tem data válida, é sem validade ou está anexado
+  return `<div class="cert-card${vencida ? ' cert-vencida' : (emDia ? ' cert-ok' : '')}">
     ${(()=>{ const nm = logado ? certNomeDe(c.chave, c.nome) : c.nome; const edit = logado ? ` <span data-cert-nome="${c.chave}" data-nome="${esc(nm)}" style="white-space:nowrap;"><a href="#" title="Editar nome" style="color:var(--teal); font-size:12.5px; text-decoration:none;" onclick="certRenomear('${c.chave}'); return false;">✎ Renomear</a>${String(c.chave).indexOf('x_') === 0 ? ` · <a href="#" style="color:#e8756a; font-size:12.5px; text-decoration:none;" onclick="certExcluirDoc('${c.chave}'); return false;">Excluir</a>` : ''}</span>` : ''; return (c.url ? `<a class="cert-titulo" href="${c.url}" target="_blank" rel="noopener" style="color:var(--teal); text-decoration:none;">${esc(nm)} ↗</a>` : `<span class="cert-titulo">${esc(nm)}</span>`) + edit; })()}
     ${podeAnotar ? `<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:4px; font-size:12.5px;">${sem ? '<span style="color:var(--ink-muted);">✔ Sem validade</span>' : `<label for="cert-${c.chave}">Vence em</label><input type="date" id="cert-${c.chave}" value="${esc(iso)}" onchange="salvarCertidao('${c.chave}', this.value)" style="max-width:160px; color-scheme:light dark;"> ${iso ? '' : ` <span class="cert-dias" style="color:var(--ink-dim);">ou em <input type="number" min="1" max="3650" placeholder="dias" onkeydown="if(event.key==='Enter') salvarCertidaoDias('${c.chave}', this.value)" onchange="salvarCertidaoDias('${c.chave}', this.value)" style="width:62px; font-size:12px;"> dias</span>`}<span id="cert-st-${c.chave}">${certStatusHTML(c.chave, iso)}</span>`}<label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; color:var(--ink-muted);"><input type="checkbox" ${sem ? 'checked' : ''} onchange="certSemValidade('${c.chave}', this.checked)"> Sem validade</label></div>` : ''}
     ${podeAnexar ? `<div id="cert-arq-${c.chave}" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:4px;">${certArqHTML(c.chave)}</div>` : ''}
@@ -5632,7 +5634,7 @@ async function salvarCertidao(chave, valor){
   if(error){ toast('Não foi possível salvar a data agora.'); return; }
   userProfile.documentosRaw = novo;
   const el = document.getElementById('cert-st-' + chave); if(el) el.innerHTML = certStatusHTML(chave, valor);
-  try{ const cd = el && el.closest('.cert-card'); if(cd) cd.classList.toggle('cert-vencida', !!valor && Math.round((new Date(valor + 'T12:00:00') - new Date()) / 86400000) < 0); }catch(e){}
+  try{ const cd = el && el.closest('.cert-card'); if(cd){ const venc = !!valor && Math.round((new Date(valor + 'T12:00:00') - new Date()) / 86400000) < 0; cd.classList.toggle('cert-vencida', venc); cd.classList.toggle('cert-ok', !venc && (!!valor || !!certArqInfo(chave))); } }catch(e){}
   if(valor){ const cp = document.getElementById('cert-' + chave); const dd = cp && cp.parentElement && cp.parentElement.querySelector('.cert-dias'); if(dd) dd.remove(); }
   certCkAtualizar(chave);
   document.querySelectorAll('.cert-ck[data-chave="' + chave + '"]').forEach(e=>{ const li = e.closest('[id^="doc-item-"]'); const m = li && li.id.match(/^doc-item-(\d+)-(\d+)$/); if(m) docRefresh(+m[1], +m[2]); });
