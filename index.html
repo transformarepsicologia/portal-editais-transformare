@@ -1177,6 +1177,8 @@ footer.site-footer{border-top:1px solid var(--border-soft); padding:30px 28px; t
 .cert-sec > summary::before{content:'▸'; color:var(--teal); font-size:13px; width:14px; flex:none;}
 .cert-sec[open] > summary::before{content:'▾';}
 .cert-sec-corpo{margin-top:8px;}
+.cert-barra{display:flex; gap:8px; justify-content:flex-end; margin:0 0 10px;}
+.cert-barra .btn-ghost{padding:4px 12px; font-size:12.5px;}
 .cert-sec-n{font-weight:400; color:var(--ink-muted); font-size:12.5px;}
 .cert-sec-venc{font-weight:700; color:var(--coral,#e8665a); font-size:12.5px;}
 /* Minhas Certidões: celular em uma coluna (Verificar o CNPJ primeiro); notebook em duas colunas, a da direita fixa e com rolagem própria */
@@ -4064,7 +4066,7 @@ function irAoCadastro(oid, chave){
     let alvo = null;
     if(chave){ const el = document.getElementById('cert-arq-' + chave); alvo = el && el.closest('.cert-card'); }
     if(!alvo) alvo = document.querySelector('#view-certidoes .cert-card');
-    if(alvo){ alvo.scrollIntoView({behavior:'smooth', block:'center'}); if(chave){ alvo.style.transition='box-shadow .3s'; alvo.style.boxShadow='0 0 0 2px var(--teal)'; setTimeout(()=>{ alvo.style.boxShadow=''; }, 2500); } }
+    if(alvo){ const dd = alvo.closest('details.cert-sec'); if(dd) dd.open = true; alvo.scrollIntoView({behavior:'smooth', block:'center'}); if(chave){ alvo.style.transition='box-shadow .3s'; alvo.style.boxShadow='0 0 0 2px var(--teal)'; setTimeout(()=>{ alvo.style.boxShadow=''; }, 2500); } }
   }, 250);
 }
 let _certPick = null;
@@ -4170,7 +4172,7 @@ function nav(view){
   if(view === 'minha-conta'){ renderMinhaConta(); atualizarStatusPedidoPlano(); carregarMinhaAssinatura(); carregarAvisoProEncerrado(); }
   if(view === 'sobre') renderMapaEditais();
   if(view === 'perfil'){ renderPerfil(); atualizarVoltarPerfil(); }
-  if(view === 'certidoes'){ renderCertidoes(); atualizarVoltarPerfil(); }
+  if(view === 'certidoes'){ if(currentView !== 'certidoes') Object.keys(_certSec).forEach(k=>{ _certSec[k] = false; }); renderCertidoes(); atualizarVoltarPerfil(); }
   if(view !== 'perfil' && view !== 'certidoes'){ perfilOrigem = null; const f = document.getElementById('perfil-voltar-flut'); if(f) f.style.display = 'none'; }
   if(view === 'admin-login'){ const i=document.getElementById('admin-email-input'); if(i) setTimeout(()=>i.focus(),50); }
   if(typeof currentView !== 'undefined' && currentView && currentView !== view && !['detalhe','admin-login','admin-reset-senha'].includes(currentView)){
@@ -5115,8 +5117,12 @@ function empresaExtrasHTML(e, pre){
 }
 // Certidões (Minhas Certidões): verificar o CNPJ e emitir/anexar certidões. Fica fora do cadastro.
 // Seções que abrem e fecham (o estado fica guardado enquanto a pessoa usa a tela)
-let _certSec = { certs:true, outros:true, verif:true, portais:true, extras:true };
+let _certSec = { certs:false, outros:false, verif:false, portais:false, extras:false };   // a tela abre com tudo fechado
 function certSecToggle(k, aberto){ _certSec[k] = !!aberto; }
+function certSecTodos(abrir){
+  Object.keys(_certSec).forEach(k=>{ _certSec[k] = !!abrir; });
+  document.querySelectorAll('#view-certidoes details.cert-sec').forEach(d=>{ d.open = !!abrir; });
+}
 function certSecHTML(k, titulo, corpo, resumo){
   return `<details class="cert-sec"${_certSec[k] ? ' open' : ''} ontoggle="certSecToggle('${k}', this.open)"><summary>${titulo}${resumo || ''}</summary><div class="cert-sec-corpo">${corpo}</div></details>`;
 }
@@ -5171,7 +5177,8 @@ function empresaCertidoesHTML(e, pre){
   const direita = '<div class="emp-card cert-verif-card" style="margin-top:10px;">' + certSecHTML('verif', 'Verificar o CNPJ', verifCorpo) + '</div>'
     + certPortaisHTML()
     + (ehPro() ? '<div class="emp-card cert-extras-card" style="margin-top:10px;">' + certSecHTML('extras', 'Emissão / outras consultas', consultasExtrasBaseHTML(pre)) + '</div>' : '');
-  return '<div class="cert-cols"><div class="cert-col-esq">' + esquerda + '</div><div class="cert-col-dir">' + direita + '</div></div>';
+  return '<div class="cert-barra"><button type="button" class="btn-ghost" onclick="certSecTodos(true)">Abrir todos</button><button type="button" class="btn-ghost" onclick="certSecTodos(false)">Fechar todos</button></div>'
+    + '<div class="cert-cols"><div class="cert-col-esq">' + esquerda + '</div><div class="cert-col-dir">' + direita + '</div></div>';
 }
 /* Tópico "Emissão / outras consultas": SICAF e CNES (link para emitir/consultar + resultado da verificação, quando houver). */
 function consultasExtrasBaseHTML(pre){
