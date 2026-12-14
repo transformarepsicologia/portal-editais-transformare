@@ -1747,6 +1747,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
   <div id="op-feed" style="display:none;"></div>
   <details class="filter-panel alerta-sec" style="display:none;"><summary>🔔 Notificações no celular</summary><div id="push-card"></div></details>
   <details class="filter-panel alerta-sec" style="display:none;"><summary>💬 Mensagens por WhatsApp</summary><div id="wa-aviso-card"></div></details>
+  <details class="filter-panel alerta-sec" id="consultor-det" style="display:none;"><summary>🤝 Consultor Transformare</summary><div id="consultor-card" style="padding-top:8px;"></div></details>
 
   <details class="filter-panel alerta-sec"><summary>🎯 Meus critérios de alerta</summary>
     <div class="form-row"><label>Profissão de interesse</label><input type="text" id="alert-prof" list="alert-prof-lista" placeholder="Digite sua profissão (ex.: Psicologia, Dentista…)" autocomplete="off" oninput="onAlertProfInput(this.value)"><datalist id="alert-prof-lista"></datalist></div>
@@ -2569,6 +2570,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
       <button class="btn-primary" onclick="consNova()">+ Novo cliente</button>
       <input type="text" id="cons-busca" placeholder="Buscar cliente…" oninput="consRender()" style="max-width:240px;">
     </div>
+    <div id="cons-v2" style="margin-bottom:18px;"></div>
     <div id="cons-nova"></div>
     <div style="overflow-x:auto;"><table class="admin-table" id="cons-tabela"><thead><tr><th>Cliente</th><th>Profissões / local</th><th>Status</th><th>Contrato</th><th>Processos</th></tr></thead><tbody></tbody></table></div>
     <div id="cons-detalhe" style="margin-top:16px;"></div>
@@ -8576,7 +8578,7 @@ async function renderAvisoPlanoRadar(){   // faixa na tela de Alertas, só enqua
 }
 function renderAlertas(){
   renderAvisoPlanoRadar();
-  pushRender(); pushCarregar(); waAvisoCarregar();
+  pushRender(); pushCarregar(); waAvisoCarregar(); try{ consultorCardCarregar(); }catch(e){}
   const _blk = document.getElementById('alert-lista-bloco'), _feed = document.getElementById('op-feed');
   if(layoutOp()){ if(_blk) _blk.style.display = 'none'; if(_feed) _feed.style.display = ''; opFeedRender(); return; }
   if(_blk) _blk.style.display = ''; if(_feed) _feed.style.display = 'none';
@@ -13354,7 +13356,7 @@ function consPerfilParaAderencia(c){
     escolaridade:normEscolaridade(p.escolaridade||''), anosExp:p.anosExp ?? null, atuacao:p.atuacao||[], empresa:p.empresa||null, especialidades:p.especialidades||[], formatos:p.formatos||[] };
 }
 function consCliente(){ return aaeLista.find(x=>x.id===consId) || null; }
-async function consCarregar(){ await aaeCarregar(); consRender(); consDetalhe(); }
+async function consCarregar(){ await aaeCarregar(); consRender(); consDetalhe(); consV2Carregar(); }
 function consRender(){
   const tb = document.querySelector('#cons-tabela tbody'); if(!tb) return;
   const q = _prospNorm((document.getElementById('cons-busca')||{}).value||'');
@@ -13380,6 +13382,84 @@ async function consCriar(){
   document.getElementById('cons-nova').innerHTML = '';
   await aaeCarregar(); consId = data[0].id; consRender(); consDetalhe(); toast('Cliente criado — preencha o cadastro abaixo');
   const el = document.getElementById('cons-detalhe'); if(el) el.scrollIntoView({behavior:'smooth', block:'start'});
+}
+/* ================= CONSULTOR V2 (piloto): trabalho compartilhado na "Minha área" da cliente =================
+   A cliente autoriza (ou encerra) o acesso do consultor à área dela. Piloto: só contas de teste.
+   Etapa 1: pedido, autorização e revogação. (Etapa 2: o consultor abre a área da cliente.) */
+const CV_ROTULO = { pendente:'Aguardando a cliente', ativo:'Acesso liberado', recusado:'Recusado', revogado:'Encerrado' };
+const cvQuando = d => d ? new Date(d).toLocaleDateString('pt-BR') : '';
+async function consultorCardCarregar(){
+  const det = document.getElementById('consultor-det'), el = document.getElementById('consultor-card');
+  if(!det || !el) return;
+  if(!_sb || !userProfile){ det.style.display = 'none'; return; }
+  let v = null;
+  try{
+    const { data } = await _sb.from('consultor_vinculos').select('id,status,pedido_em,decidido_em').eq('cliente_id', userProfile.id).in('status', ['pendente', 'ativo']).order('pedido_em', { ascending:false }).limit(1);
+    v = (data || [])[0];
+  }catch(e){}
+  if(!v){ det.style.display = 'none'; return; }
+  det.style.display = '';
+  if(v.status === 'pendente'){
+    det.open = true;
+    el.innerHTML = '<p class="caption" style="margin:0 0 10px; line-height:1.55;">A consultoria da Transformare pediu acesso à sua área para trabalhar com você nos editais. Se você autorizar, o consultor poderá ver e ajustar seus favoritos, o quadro de editais em andamento, o checklist e os seus alertas. Você vê tudo o que ele fizer e pode encerrar o acesso quando quiser. Senha, pagamento e exclusão da conta continuam só com você.</p>'
+      + '<div style="display:flex; gap:10px; flex-wrap:wrap;"><button class="btn-primary" onclick="consultorResponder(' + v.id + ', true)">Autorizo</button><button class="btn-ghost" onclick="consultorResponder(' + v.id + ', false)">Não autorizo</button></div>';
+  } else {
+    el.innerHTML = '<p class="caption" style="margin:0 0 10px; line-height:1.55;">Você autorizou o consultor da Transformare em ' + esc(cvQuando(v.decidido_em)) + '. Ele pode ver e ajustar seus favoritos, o quadro de editais em andamento, o checklist e os seus alertas.</p>'
+      + '<button class="btn-ghost" onclick="consultorRevogar(' + v.id + ', true)">Encerrar o acesso do consultor</button>';
+  }
+}
+async function consultorResponder(id, aceito){
+  const { error } = await _sb.rpc('consultor_responder', { p_id: id, p_aceito: !!aceito });
+  if(error){ toast('Não consegui registrar agora. Tente de novo.'); return; }
+  toast(aceito ? 'Acesso autorizado' : 'Pedido recusado');
+  consultorCardCarregar();
+}
+async function consultorRevogar(id, daCliente){
+  if(!confirm(daCliente ? 'Encerrar o acesso do consultor à sua área?' : 'Encerrar este acesso?')) return;
+  const { error } = await _sb.rpc('consultor_revogar', { p_id: id });
+  if(error){ toast('Não consegui encerrar agora. Tente de novo.'); return; }
+  toast('Acesso encerrado');
+  if(daCliente) consultorCardCarregar(); else consV2Carregar();
+}
+// ADM: contas conectadas
+let _cv = { vinculos: [], perfis: [] };
+async function consV2Carregar(){
+  const el = document.getElementById('cons-v2'); if(!el || !_sb) return;
+  try{
+    const [vr, pr] = await Promise.all([
+      _sb.from('consultor_vinculos').select('*').order('pedido_em', { ascending:false }),
+      _sb.from('usuarios_perfil').select('id,nome,plano,teste').order('nome')
+    ]);
+    _cv.vinculos = vr.data || []; _cv.perfis = pr.data || [];
+  }catch(e){}
+  consV2Render();
+}
+function consV2Render(){
+  const el = document.getElementById('cons-v2'); if(!el) return;
+  const nome = id => { const p = _cv.perfis.find(x=>x.id === id); return p ? (p.nome || '(sem nome)') : 'Cadastro'; };
+  const ocupados = new Set(_cv.vinculos.filter(v=>v.status === 'pendente' || v.status === 'ativo').map(v=>v.cliente_id));
+  const opcoes = _cv.perfis.filter(p=>p.teste && !ocupados.has(p.id)).map(p=>'<option value="' + esc(p.id) + '">' + esc((p.nome || '(sem nome)') + (p.plano === 'essencial' ? ' · Pró' : ' · gratuito')) + '</option>').join('');
+  const cor = { pendente:'var(--amber)', ativo:'var(--teal)', recusado:'var(--coral)', revogado:'var(--ink-muted)' };
+  const linhas = _cv.vinculos.map(v=>'<div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:center; padding:8px 0; border-top:1px solid var(--border-soft);">'
+    + '<span><strong>' + esc(nome(v.cliente_id)) + '</strong> <span style="font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; border:1px solid ' + cor[v.status] + '; color:' + cor[v.status] + ';">' + esc(CV_ROTULO[v.status] || v.status) + '</span>'
+    + ' <span class="caption" style="margin:0;">pedido em ' + esc(cvQuando(v.pedido_em)) + (v.decidido_em ? ' · respondido em ' + esc(cvQuando(v.decidido_em)) : '') + '</span></span>'
+    + '<span style="display:flex; gap:8px;">'
+    + (v.status === 'ativo' ? '<button class="btn-ghost" disabled title="Etapa 2 do piloto">Abrir a área (em breve)</button>' : '')
+    + (v.status === 'ativo' || v.status === 'pendente' ? '<button class="btn-ghost" onclick="consultorRevogar(' + v.id + ', false)">' + (v.status === 'ativo' ? 'Encerrar acesso' : 'Cancelar pedido') + '</button>' : '')
+    + '</span></div>').join('');
+  el.innerHTML = '<div style="border:1px solid var(--border); border-radius:12px; padding:14px 16px; background:var(--bg-elevated);">'
+    + '<div class="section-title" style="font-size:15px; margin:0 0 4px;">Contas conectadas (V2 · piloto)</div>'
+    + '<p class="section-sub" style="margin:0 0 10px;">A cliente autoriza que você trabalhe dentro da Minha área dela. Por enquanto, só contas de teste.</p>'
+    + '<div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:6px;"><select id="cv-cliente" style="max-width:280px;"><option value="">Escolha uma conta de teste…</option>' + opcoes + '</select><button class="btn-primary" onclick="consV2Pedir()">Pedir acesso</button></div>'
+    + (linhas || '<p class="caption" style="margin:8px 0 0;">Nenhum pedido ainda.</p>') + '</div>';
+}
+async function consV2Pedir(){
+  const id = (document.getElementById('cv-cliente') || {}).value;
+  if(!id){ toast('Escolha uma conta.'); return; }
+  const { error } = await _sb.rpc('consultor_pedir', { p_cliente: id });
+  if(error){ toast(error.message || 'Não consegui pedir agora.'); return; }
+  toast('Pedido enviado. A cliente vê em Minha área.');
+  consV2Carregar();
 }
 async function consGravar(c, d, extra){
   const row = Object.assign({ consultoria:d, atualizado_em:new Date().toISOString() }, extra||{});
