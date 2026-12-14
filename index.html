@@ -2671,6 +2671,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
         <input type="hidden" id="ld-id">
         <div class="form-row"><label>Nome do documento / portal</label><input type="text" id="ld-nome" placeholder="Ex.: Certidão Negativa de Débitos Estaduais — SEFAZ-RS"></div>
         <div class="form-row"><label>Link (https://...)</label><input type="text" id="ld-url" placeholder="https://..."></div>
+        <div class="form-row"><label>Aviso para o usuário (opcional) — aparece junto deste documento; apague o texto para tirar o aviso</label><input type="text" id="ld-aviso" maxlength="240" placeholder="Ex.: O sistema da Caixa está instável; tente de novo mais tarde ou emita pelo site do órgão."></div>
         <div class="form-row" id="ld-palavras-row"><label>Palavras que ligam este link a um item do checklist (separe por vírgula)</label><input type="text" id="ld-palavras" placeholder="Ex.: certidao estadual, debitos estaduais, sefaz"></div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" class="btn-primary" id="ld-salvar" onclick="salvarLinkDoc()">+ Adicionar link</button>
@@ -5249,9 +5250,11 @@ function certLinhaHTML(c, pre){
   const sem = !!podeAnotar && certSemVal(c.chave);
   const iso = podeAnotar && !sem ? ((userProfile.documentosRaw.certidoesVenc || {})[c.chave] || '') : '';
   const vencida = !!iso && Math.round((new Date(iso + 'T12:00:00') - new Date()) / 86400000) < 0;
+  const avisoPt = logado ? (c.aviso || ((PORTAIS_DOCS.find(x=>x.chave === c.chave) || {}).aviso) || '') : '';
   const emDia = !vencida && logado && (!!iso || sem || !!certArqInfo(c.chave));   // verde: tem data válida, é sem validade ou está anexado
   return `<div class="cert-card${vencida ? ' cert-vencida' : (emDia ? ' cert-ok' : '')}">
     ${(()=>{ const nm = logado ? certNomeDe(c.chave, c.nome) : c.nome; const edit = logado ? ` <span data-cert-nome="${c.chave}" data-nome="${esc(nm)}" style="white-space:nowrap;"><a href="#" title="Editar nome" style="color:var(--teal); font-size:12.5px; text-decoration:none;" onclick="certRenomear('${c.chave}'); return false;">✎ Renomear</a>${String(c.chave).indexOf('x_') === 0 ? ` · <a href="#" style="color:#e8756a; font-size:12.5px; text-decoration:none;" onclick="certExcluirDoc('${c.chave}'); return false;">Excluir</a>` : ''}</span>` : ''; return (c.url ? `<a class="cert-titulo" href="${c.url}" target="_blank" rel="noopener" style="color:var(--teal); text-decoration:none;">${esc(nm)} ↗</a>` : `<span class="cert-titulo">${esc(nm)}</span>`) + edit; })()}
+    ${avisoPt && !emDia ? '<div>' + avisoPortalHTML(avisoPt) + '</div>' : ''}
     ${podeAnotar ? `<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:4px; font-size:12.5px;">${sem ? '<span style="color:var(--ink-muted);">✔ Sem validade</span>' : `<label for="cert-${c.chave}">Vence em</label><input type="date" id="cert-${c.chave}" value="${esc(iso)}" onchange="salvarCertidao('${c.chave}', this.value)" style="max-width:160px; color-scheme:light dark;"> ${iso ? '' : ` <span class="cert-dias" style="color:var(--ink-dim);">ou em <input type="number" min="1" max="3650" placeholder="dias" onkeydown="if(event.key==='Enter') salvarCertidaoDias('${c.chave}', this.value)" onchange="salvarCertidaoDias('${c.chave}', this.value)" style="width:62px; font-size:12px;"> dias</span>`}<span id="cert-st-${c.chave}">${certStatusHTML(c.chave, iso)}</span>`}<label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; color:var(--ink-muted);"><input type="checkbox" ${sem ? 'checked' : ''} onchange="certSemValidade('${c.chave}', this.checked)"> Sem validade</label></div>` : ''}
     ${podeAnexar ? `<div id="cert-arq-${c.chave}" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:4px;">${certArqHTML(c.chave)}</div>` : ''}
   </div>`;
@@ -7324,12 +7327,17 @@ const PORTAIS_DOCS_PADRAO = [
 ];
 // Lista em uso: vem da tabela links_documentos (editável no painel admin); se o banco falhar, vale a lista padrão acima.
 let PORTAIS_DOCS = PORTAIS_DOCS_PADRAO.map(x=>({...x, palavras:[]}));
+// Observação do ADM sobre o portal de emissão (ex.: sistema do órgão fora do ar): aparece para o usuário junto do documento.
+function avisoPortalHTML(txt){
+  if(!txt) return '';
+  return '<span style="display:block; margin-top:4px; padding:6px 9px; border-radius:8px; border:1px solid var(--amber); background:rgba(245,169,62,.10); color:var(--amber); font-size:12.5px; line-height:1.45;">⚠ ' + esc(txt) + '</span>';
+}
 async function carregarLinksDocs(){
   if(typeof _sb === 'undefined' || !_sb) return;
   try{
     const { data, error } = await _sb.from('links_documentos').select('*').eq('ativo', true).order('ordem').order('id');
     if(!error && Array.isArray(data) && data.length){
-      PORTAIS_DOCS = data.map(r=>({ id:r.id, chave:r.chave || null, nome:r.nome, url:r.url, palavras:r.palavras || [] }));
+      PORTAIS_DOCS = data.map(r=>({ id:r.id, chave:r.chave || null, nome:r.nome, url:r.url, palavras:r.palavras || [], aviso:r.aviso || '' }));
     }
   }catch(e){}
 }
@@ -7483,7 +7491,8 @@ function linkEmitirDocHTML(texto, o, i){
   if(!url) return anexada + ferr + meus;
   // com o documento já anexado, o "Emitir aqui" some; ao remover o anexo (venceu), ele volta
   const jaAnexado = !!(userProfile && chaveAnexo && certArqInfo(chaveAnexo));
-  return anexada + ` <a class="doc-emitir" data-emitir-chave="${esc(chaveAnexo || '')}"${jaAnexado ? ' style="display:none;"' : ''} href="${esc(url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="Abre o portal onde este documento é emitido. Depois de emitir, volte e marque o item.">↗ Emitir aqui</a>${ferr}${meus}`;
+  const avisoPt = (!jaAnexado && !pesLink && ov === undefined) ? ((portalDoDocumento(texto) || {}).aviso || '') : '';
+  return anexada + avisoPortalHTML(avisoPt) + ` <a class="doc-emitir" data-emitir-chave="${esc(chaveAnexo || '')}"${jaAnexado ? ' style="display:none;"' : ''} href="${esc(url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="Abre o portal onde este documento é emitido. Depois de emitir, volte e marque o item.">↗ Emitir aqui</a>${ferr}${meus}`;
 }
 async function _gravarLinksDocs(o, oppId, novo){
   const { data, error } = await _sb.from('editais').update({ links_docs: novo }).eq('id', oppId - 900000).select('id');
@@ -7627,7 +7636,7 @@ function portaisDocsPanelHTML(){
       <button class="btn-ghost" onclick="solicitarPlanoEssencial()">Conhecer o plano Transformare Pro</button></div>`;
   }
   return `<div class="panel"><h4><span class="dot"></span>Onde emitir cada documento</h4>
-    <ul style="list-style:none; padding:0; margin:0;">${PORTAIS_DOCS.map(l=>`<li style="margin-bottom:6px;"><a href="${l.url}" target="_blank" rel="noopener noreferrer" style="color:var(--teal); font-size:13px;">↗ ${esc(l.nome)}</a></li>`).join('')}</ul>
+    <ul style="list-style:none; padding:0; margin:0;">${PORTAIS_DOCS.map(l=>`<li style="margin-bottom:6px;"><a href="${l.url}" target="_blank" rel="noopener noreferrer" style="color:var(--teal); font-size:13px;">↗ ${esc(l.nome)}</a>${avisoPortalHTML(l.aviso)}</li>`).join('')}</ul>
     <p style="font-size:11px; color:var(--ink-dim); margin:10px 0 0;">Certidões estadual e municipal variam por localidade: procure o portal da Secretaria da Fazenda do seu estado e da prefeitura. Confira sempre o que o edital exige.</p></div>`;
 }
 // Edital com vários valores (um por profissão ou serviço): usa o valor da profissão do cadastro do usuário.
@@ -18474,6 +18483,7 @@ async function renderLinksDocsAdmin(){
       <div style="flex:1; min-width:0;">
         <strong>${esc(l.nome)}</strong>${l.chave ? ' <span style="font-size:11px; color:var(--ink-dim);">(padrão)</span>' : ''}${l.ativo ? '' : ' <span style="font-size:11px; color:var(--amber);">desativado</span>'}
         <div style="font-size:12px; word-break:break-all;"><a href="${esc(l.url)}" target="_blank" rel="noopener" style="color:var(--teal);">${esc(l.url)}</a></div>
+        ${l.aviso ? `<div style="font-size:12px; color:var(--amber);">⚠ Aviso ao usuário: ${esc(l.aviso)}</div>` : ''}
         ${(l.palavras||[]).length ? `<div style="font-size:11.5px; color:var(--ink-dim);">Palavras: ${esc(l.palavras.join(', '))}</div>` : ''}
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -18484,7 +18494,7 @@ async function renderLinksDocsAdmin(){
     </li>`).join('') : '<div class="af-item-empty">Nenhum link cadastrado.</div>';
 }
 function limparFormLinkDoc(){
-  ['ld-id','ld-nome','ld-url','ld-palavras'].forEach(i=>document.getElementById(i).value='');
+  ['ld-id','ld-nome','ld-url','ld-palavras','ld-aviso'].forEach(i=>document.getElementById(i).value='');
   document.getElementById('ld-salvar').textContent = '+ Adicionar link';
   document.getElementById('ld-cancelar').style.display = 'none';
   document.getElementById('ld-palavras-row').style.display = '';
@@ -18495,6 +18505,7 @@ function editarLinkDoc(id){
   document.getElementById('ld-nome').value = l.nome;
   document.getElementById('ld-url').value = l.url;
   document.getElementById('ld-palavras').value = (l.palavras||[]).join(', ');
+  document.getElementById('ld-aviso').value = l.aviso || '';
   document.getElementById('ld-palavras-row').style.display = l.chave ? 'none' : '';
   document.getElementById('ld-salvar').textContent = 'Salvar alterações';
   document.getElementById('ld-cancelar').style.display = '';
@@ -18511,7 +18522,8 @@ async function salvarLinkDoc(){
   if(!/^https?:\/\/[^\s/]+\.[^\s/]+/i.test(url)){ toast('Link inválido — use um endereço completo, como https://...'); return; }
   const atual = id ? _linksDocsAdmin.find(x=>x.id===Number(id)) : null;
   if(!id && !palavras.length){ toast('Escreva ao menos uma palavra para ligar este link a um item do checklist'); return; }
-  const reg = { nome, url, atualizado_em: new Date().toISOString() };
+  const aviso = (document.getElementById('ld-aviso').value || '').trim().slice(0, 240);
+  const reg = { nome, url, aviso: aviso || null, atualizado_em: new Date().toISOString() };
   if(!atual || !atual.chave) reg.palavras = palavras;
   const { error } = id ? await _sb.from('links_documentos').update(reg).eq('id', Number(id))
                        : await _sb.from('links_documentos').insert({ ...reg, ordem: 200 });
