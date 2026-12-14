@@ -4599,20 +4599,53 @@ function avisosValor(o){
   if(ok(o.valorHora)) return o.valorHora + ' por hora';
   return '';
 }
-// lista: [{ o, ad, aderente, alerta }]  (aderente = 70%+ de aderência ao perfil; alerta = combina com os critérios da página Alertas)
+// Aviso só sai se a profissão do cadastro está na lista de profissões do edital.
+// Exceção: o edital não lista a profissão, mas o título/objeto cita um termo dela (ex.: "Centro de Atenção Psicossocial", "CAPS" para Psicologia).
+// Nesse caso o aviso sai com um destaque para o cliente conferir (e o ADM vê o destaque na fila).
+const PROF_TERMOS_TITULO = {
+  'psicologia': [[/psicolog/, 'Psicologia'], [/psicossocial/, 'Atenção Psicossocial'], [/\bcaps\b/, 'CAPS'], [/saude mental/, 'Saúde Mental']],
+  'psiquiatria': [[/psiquiatr/, 'Psiquiatria'], [/psicossocial/, 'Atenção Psicossocial'], [/\bcaps\b/, 'CAPS'], [/saude mental/, 'Saúde Mental']],
+  'nutricao': [[/nutri/, 'Nutrição']],
+  'fisioterapia': [[/fisioter/, 'Fisioterapia']],
+  'fonoaudiologia': [[/fonoaudi/, 'Fonoaudiologia']],
+  'enfermagem': [[/enfermag|enfermeir/, 'Enfermagem']],
+  'farmacia': [[/farmac/, 'Farmácia']],
+  'terapia ocupacional': [[/terapia ocupacional|terapeuta ocupacional/, 'Terapia Ocupacional']],
+  'odontologia': [[/odontolog|dentist|odontolo/, 'Odontologia']],
+  'biomedicina': [[/biomedic/, 'Biomedicina']],
+  'assistencia social': [[/assistencia social|assistente social/, 'Assistência Social']]
+};
+function editalListaProfissao(o, profs){
+  const meus = (profs || []).map(profNorm);
+  return (o.profissoes || []).some(p=>meus.includes(profNorm(p)));
+}
+function termoProfNoTitulo(o, profs){
+  const txt = normTxt(o.objeto || '');
+  if(!txt) return '';
+  const achou = [];
+  (profs || []).forEach(pr=>{
+    const chave = normTxt(profNorm(pr));
+    (PROF_TERMOS_TITULO[chave] || []).forEach(([re, rot])=>{ if(re.test(txt) && !achou.includes(rot)) achou.push(rot); });
+  });
+  return achou.join(' / ');
+}
+// lista: [{ o, ad, aderente, alerta, sinal }]  (sinal = profissão só no título; aderente = 70%+ de aderência ao perfil; alerta = combina com os critérios da página Alertas)
 function avisosMensagem(nome, lista, pro){
   const pn = String(nome||'').trim().split(/\s+/)[0];
   const n = lista.length, uno = lista[0];
   const L = [(pn ? 'Olá, ' + pn + '! ' : 'Olá! ') + 'Aqui é da Transformare 👋', ''];
   if(n === 1){
     const verbo = pro ? 'Saiu' : 'Surgiu';
-    L.push(uno.aderente ? verbo + ' no Radar um edital com ' + uno.ad.pct + '% de aderência ao seu perfil' + (uno.alerta ? ' e com o alerta que você configurou:' : ':')
+    L.push(uno.sinal ? verbo + ' no Radar um edital que pode interessar a você, mas pede uma conferência:'
+         : uno.aderente ? verbo + ' no Radar um edital com ' + uno.ad.pct + '% de aderência ao seu perfil' + (uno.alerta ? ' e com o alerta que você configurou:' : ':')
                         : verbo + ' no Radar um edital que combina com o alerta que você configurou:');
   } else L.push((pro ? 'Saíram' : 'Surgiram') + ' no Radar ' + n + ' editais que combinam com o seu perfil e com os seus alertas:');
   lista.slice(0, 5).forEach(x=>{
     const o = x.o;
     L.push('', '*' + waNumeroEdital(o.edital) + '*', 'Órgão: ' + waSemPix(o.orgao) + ' — ' + (o.cidade ? o.cidade + '/' : '') + o.uf);
-    if(x.aderente){
+    if(x.sinal){
+      L.push('⚠ *Atenção:* o edital não lista a sua profissão entre as aceitas, mas o título cita *' + x.sinal + '*. Vale conferir se ele aceita você.');
+    } else if(x.aderente){
       const mot = pro ? (x.ad.motivos || []).filter(m=>!/^⚠/.test(m)).slice(0, 3).join(' · ') : '';
       L.push('Aderência: ' + x.ad.pct + '%' + (mot ? ' (' + mot + ')' : '') + (x.alerta ? ' · combina com o seu alerta' : ''));
     } else if(n > 1) L.push('Combina com o alerta que você configurou');
@@ -4654,10 +4687,14 @@ async function avisosGerarFila(silencioso){
         .filter(o=>{ const eid = o.id - 900000, c = criado.get(eid); return c && c > p.avisos_whatsapp_desde && !jaTem.has(p.id + ':' + eid); })
         .map(o=>{
           const ad = comPerfil ? calcularAderencia(o, u) : { pct: null, motivos: [] };
-          return { o, ad, aderente: ad.pct != null && ad.pct >= (Number(p.aderencia_min) || LIMIAR_AVISO_WA), alerta: comAlerta && alertaCombinaCom(o, crit) };
+          const profOk = !comPerfil || editalListaProfissao(o, u.profs);   // sem a profissão do cadastro na lista do edital, não há aviso...
+          const sinal = comPerfil && !profOk ? termoProfNoTitulo(o, u.profs) : '';   // ...a não ser que o título cite a profissão (aviso destacado)
+          const aderente = profOk && ad.pct != null && ad.pct >= (Number(p.aderencia_min) || LIMIAR_AVISO_WA);
+          const alerta = comAlerta && alertaCombinaCom(o, crit) && (profOk || !!sinal);
+          return { o, ad, aderente, alerta, sinal: (!aderente && !alerta && sinal && ad.pct != null && ad.pct >= (Number(p.aderencia_min) || LIMIAR_AVISO_WA)) ? sinal : '' };
         })
-        .filter(x=>x.aderente || x.alerta)   // aderente ao perfil (70%+) OU combina com os alertas configurados
-        .sort((x, y)=>(y.aderente - x.aderente) || ((y.ad.pct || 0) - (x.ad.pct || 0)));
+        .filter(x=>x.aderente || x.alerta || x.sinal)   // aderente ao perfil (70%+) OU combina com os alertas OU profissão só no título (destacado)
+        .sort((x, y)=>(y.aderente - x.aderente) || (!!x.sinal - !!y.sinal) || ((y.ad.pct || 0) - (x.ad.pct || 0)));
       if(!novos.length) continue;
       const pro = p.plano === 'essencial';
       const ins = await _sb.from('fila_whatsapp').insert({ user_id: p.id, tipo: pro ? 'pro' : 'gratuito', edital_ids: novos.map(x=>x.o.id - 900000), mensagem: avisosMensagem(p.nome, novos, pro) }).select('id').single();
@@ -8651,9 +8688,13 @@ function opEditaisNovos(){
     if(!visivelAoCliente(o) || situacaoExibida(o) === 'Encerrado' || situacaoExibida(o) === 'Excluído do PNCP') return;
     if(sinoVistos.has(o.id) || favoritos.has(o.id) || opEmAndamento(o) || _adEst[String(o.id)]) return;
     let pct = null;
-    try{ if((userProfile.profs || []).length){ const a = calcularAderencia(o, userProfile); pct = a.pct; } }catch(e){}
-    if(pct !== null && pct >= min) out.push({ tipo:'aderente', o, pct });
-    else if(temCrit && alertaCombina(o)) out.push({ tipo:'alerta', o });
+    const temProf = (userProfile.profs || []).length > 0;
+    const profOk = !temProf || editalListaProfissao(o, userProfile.profs);
+    const sinal = temProf && !profOk ? termoProfNoTitulo(o, userProfile.profs) : '';
+    try{ if(temProf){ const a = calcularAderencia(o, userProfile); pct = a.pct; } }catch(e){}
+    if(profOk && pct !== null && pct >= min) out.push({ tipo:'aderente', o, pct });
+    else if(temCrit && alertaCombina(o) && (profOk || sinal)) out.push({ tipo:'alerta', o });
+    else if(sinal && pct !== null && pct >= min) out.push({ tipo:'sinal', o, sinal });
   });
   return out.sort((a,b)=>(b.pct||0) - (a.pct||0));
 }
@@ -8671,8 +8712,8 @@ function opFeedRender(){
       const nome = o ? `${esc(o.orgao || '')}${o.cidade ? ' — ' + esc(o.cidade) + '/' + esc(o.uf || '') : ''}` : 'Edital';
       return `<div class="panel" style="margin-bottom:8px; cursor:pointer;" onclick="opAbrirAviso(${x.n.id}, ${900000 + x.n.edital_id})"><div class="caption" style="margin:0 0 2px; color:var(--amber); font-weight:700;">● ${esc(OP_ORIGEM[x.n.origem] || 'Atualização')} · atualização</div><div style="font-weight:700; font-size:14px;">${nome}</div><div style="font-size:13px; color:var(--ink-muted); margin-top:2px;">${esc(x.n.texto)}</div></div>`;
     }
-    const o = x.o, rot = x.tipo === 'aderente' ? `Novo edital com ${x.pct}% de aderência` : 'Novo edital nos seus alertas';
-    return `<div class="panel" style="margin-bottom:8px; cursor:pointer;" onclick="openDetalhe(${o.id})"><div class="caption" style="margin:0 0 2px; color:var(--teal); font-weight:700;">● ${rot}</div><div style="font-weight:700; font-size:14px;">${esc(o.orgao || '')}${o.cidade ? ' — ' + esc(o.cidade) + '/' + esc(o.uf || '') : ''}</div><div style="font-size:13px; color:var(--ink-muted); margin-top:2px;">${esc(String(o.objeto || o.edital || '').slice(0, 110))}</div></div>`;
+    const o = x.o, rot = x.tipo === 'aderente' ? `Novo edital com ${x.pct}% de aderência` : (x.tipo === 'sinal' ? 'Novo edital: confira se aceita a sua profissão' : 'Novo edital nos seus alertas');
+    return `<div class="panel" style="margin-bottom:8px; cursor:pointer;" onclick="openDetalhe(${o.id})"><div class="caption" style="margin:0 0 2px; color:var(--teal); font-weight:700;">● ${rot}</div><div style="font-weight:700; font-size:14px;">${esc(o.orgao || '')}${o.cidade ? ' — ' + esc(o.cidade) + '/' + esc(o.uf || '') : ''}</div><div style="font-size:13px; color:var(--ink-muted); margin-top:2px;">${esc(String(o.objeto || o.edital || '').slice(0, 110))}</div>${x.tipo === 'sinal' ? `<div style="font-size:12.5px; color:var(--amber); font-weight:700; margin-top:4px;">⚠ A lista do edital não traz a sua profissão, mas o título cita ${esc(x.sinal)}.</div>` : ''}</div>`;
   };
   box.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin:4px 0 10px;"><div class="section-title" style="font-size:17px; margin:0;">Avisos para você <span class="caption" style="margin:0;">${itens.length ? itens.length + ' não lido(s)' : ''}</span></div>${itens.length ? '<button class="btn-ghost" style="font-size:12px; padding:5px 12px;" onclick="opMarcarTodosLidos()">Marcar todos como lidos</button>' : ''}</div>`
     + (itens.length ? itens.map(linha).join('') : `<div class="empty-state" style="margin-bottom:12px;">Nenhum aviso novo. Aqui aparecem os editais novos aderentes ao seu perfil e as atualizações dos seus favoritos, dos editais em andamento e dos que você marcou com interesse.</div>`);
