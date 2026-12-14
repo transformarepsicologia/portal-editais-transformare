@@ -7767,6 +7767,24 @@ function documentosGenericos(docs){
   if(!docs || !docs.length) return true;
   return docs.every(d => /^\s*consulte\s+o\s+edital(\s+oficial)?\.?\s*$/i.test(String(d)));
 }
+/* Lista padrão + lista do edital: tira da lista padrão o item que o edital já pede (identidade/CPF, registro no conselho, endereço,
+   CND federal, FGTS, CNPJ), para o checklist não repetir o mesmo documento. Itens que o edital não cobre continuam. */
+const DOCS_PADRAO_COBERTURA = {
+  'Documento de identidade e CPF': t=>/\b(rg|cnh)\b|identidade|identificacao|\bcpf\b/.test(t),
+  'Registro ativo no conselho profissional': t=>(/\b(crp|crm|crn|cro|crf|crefito|crefono|coren|cress|crbm|crbio)\b|conselho/.test(t) && /inscri|registro|carteira|comprova/.test(t) && !/certidao|etica/.test(t)),
+  'Certidão negativa do conselho profissional': t=>/(certidao|declaracao)[^|]*(conselho|etica)/.test(t),
+  'Comprovante de endereço': t=>/comprovante de (residencia|endereco)|\bendereco\b|residencia/.test(t),
+  'CND Federal (Receita/PGFN)': t=>/federa|uniao|receita|pgfn/.test(t) && /certidao|debitos|regularidade/.test(t),
+  'Certificado de Regularidade do FGTS (CRF)': t=>/fgts/.test(t),
+  'Comprovante de inscrição no CNPJ (se for pessoa jurídica)': t=>/\bcnpj\b/.test(t) && /inscri|comprovante|cartao/.test(t)
+};
+function docsSemDuplicados(docs){
+  if(!Array.isArray(docs) || docs.length <= DOCUMENTOS_PADRAO.length) return docs;
+  const pad = new Set(DOCUMENTOS_PADRAO);
+  const outros = docs.filter(d=>!pad.has(d)).map(normTxt);
+  const sai = new Set(DOCUMENTOS_PADRAO.filter(pd=>{ const f = DOCS_PADRAO_COBERTURA[pd]; return f && outros.some(f); }));
+  return sai.size ? docs.filter(d=>!sai.has(d)) : docs;
+}
 function docsPreview(documentos){
   if(ehEssencial() || (documentos && documentos._pregao)) return documentos || [];   // plano Transformare Pro: checklist completo
   return (documentos || []).slice(0, DOC_PREVIEW_LIMIT);
@@ -16346,7 +16364,7 @@ function mapEditalSupabase(row){
     requisitos: _pad.requisitos || 'Consulte o edital oficial no PNCP para os requisitos completos.',
     pontosPositivos: _pad.pontosPositivos || '',
     pontosAtencao: _pad.pontosAtencao || '',
-    documentos: documentosGenericos(row.documentos) ? DOCUMENTOS_PADRAO : row.documentos,
+    documentos: documentosGenericos(row.documentos) ? DOCUMENTOS_PADRAO : docsSemDuplicados(row.documentos),
     documentosPadrao: documentosGenericos(row.documentos),
     urlOficial: row.url_oficial || row.url_pncp || 'https://pncp.gov.br/app/editais',
     urlEdital: row.url_edital || row.url_pncp || 'https://pncp.gov.br/app/editais',
