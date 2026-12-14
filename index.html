@@ -1172,6 +1172,16 @@ footer.site-footer{border-top:1px solid var(--border-soft); padding:30px 28px; t
   header.topbar nav.main-nav button{flex:none; width:100%; min-height:44px; padding:11px 14px; font-size:14.5px; text-align:left; white-space:nowrap;}
   header.topbar nav.main-nav button.nav-cta{margin:4px 0 0; padding:11px 14px;}
 }
+.cert-extras-card > div:first-child{border-top:0 !important; margin-top:0 !important; padding-top:0 !important;}
+/* Notebook: Minhas Certidões em duas colunas (documentos à esquerda; onde emitir, verificar CNPJ e outras consultas à direita) */
+@media (min-width:1000px){
+  #view-certidoes .form-card{max-width:1180px !important;}
+  #certidoes-conteudo:has(#perfil-certidoes){display:grid; grid-template-columns:1fr 1fr; gap:0 18px; align-items:start;}
+  #certidoes-conteudo:has(#perfil-certidoes) > *{grid-column:2; min-width:0;}
+  #certidoes-conteudo:has(#perfil-certidoes) > #perfil-certidoes{display:contents;}
+  #certidoes-conteudo:has(#perfil-certidoes) .cert-emitir-card{grid-column:1; grid-row:1 / span 6; margin-top:0 !important;}
+  #certidoes-conteudo:has(#perfil-certidoes) .cert-verif-card{margin-top:0 !important;}
+}
 .cert-card.cert-vencida{border:1px solid var(--coral,#e8665a); background:rgba(232,102,90,.08);}
 .cert-card.cert-ok{border:1px solid var(--teal); background:rgba(47,217,196,.05);}
 .cert-card.cert-vencida .cert-titulo, .cert-card.cert-vencida a.cert-titulo{color:var(--coral,#e8665a) !important;}
@@ -5089,7 +5099,7 @@ function empresaExtrasHTML(e, pre){
 function empresaCertidoesHTML(e, pre){
   const cnpj = soDigitos(e.cnpj);
   const certs = ['cnd_pj','fgts','cndt','cnpj'].map(k=>PORTAIS_DOCS.find(p=>p.chave===k) || PORTAIS_DOCS_PADRAO.find(p=>p.chave===k)).filter(Boolean);
-  return `<div class="emp-card" style="margin-top:10px;">
+  return `<div class="emp-card cert-verif-card" style="margin-top:10px;">
     <div style="font-weight:700; margin-bottom:4px;">Verificar o CNPJ</div>
     <div style="font-size:13px;">Consulta, em fontes públicas, as sanções (CEIS e CNEP). SICAF e CNES ficam em “Emissão / outras consultas”, logo abaixo.</div>
     ${ehPro()
@@ -5097,12 +5107,12 @@ function empresaCertidoesHTML(e, pre){
       : `<div style="margin-top:8px;">${travaProHTML('Verificação automática: disponível no Plano Transformare Pro')}</div>`}
     <div style="font-size:12px; margin-top:8px;">Prefere conferir à mão? <a href="https://portaldatransparencia.gov.br/sancoes/consulta" target="_blank" rel="noopener" style="color:var(--teal);">Sanções no Portal da Transparência ↗</a> (informe o CNPJ ${esc(formatarCnpj(cnpj))}).</div>
   </div>
-  <div class="emp-card" style="margin-top:10px;">
+  <div class="emp-card cert-emitir-card" style="margin-top:10px;">
     <div style="font-weight:700; margin-bottom:4px;">Emitir certidões negativas</div>
     ${ehPro()
-      ? '<div style="display:flex; flex-direction:column; gap:10px;">' + certs.map(c=>certLinhaHTML(c, pre)).join('') + certMunicipaisHTML(e, pre) + certLinhaHTML({ chave:'conselho', nome:'Certidão negativa do conselho profissional', url:'' }, pre) + certOutrasHTML(pre) + consultasExtrasBaseHTML(pre) + '</div><div style="font-size:11.5px; opacity:.75; margin-top:8px;">Os links levam aos portais oficiais; a emissão é feita lá, com o CNPJ da empresa.' + (pre === 'perfil' ? ' Marque a data de vencimento de cada certidão para ser avisado.' : '') + '</div>'
+      ? '<div style="display:flex; flex-direction:column; gap:10px;">' + certs.map(c=>certLinhaHTML(c, pre)).join('') + certMunicipaisHTML(e, pre) + certLinhaHTML({ chave:'conselho', nome:'Certidão negativa do conselho profissional', url:'' }, pre) + certOutrasHTML(pre) + '</div><div style="font-size:11.5px; opacity:.75; margin-top:8px;">Os links levam aos portais oficiais; a emissão é feita lá, com o CNPJ da empresa.' + (pre === 'perfil' ? ' Marque a data de vencimento de cada certidão para ser avisado.' : '') + '</div>'
       : travaProHTML('Links para emitir as certidões: disponível no Plano Transformare Pro')}
-  </div>`;
+  </div>${ehPro() ? '<div class="emp-card cert-extras-card" style="margin-top:10px;">' + consultasExtrasBaseHTML(pre) + '</div>' : ''}`;
 }
 /* Tópico "Emissão / outras consultas": SICAF e CNES (link para emitir/consultar + resultado da verificação, quando houver). */
 function consultasExtrasBaseHTML(pre){
