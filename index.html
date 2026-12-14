@@ -1172,7 +1172,13 @@ footer.site-footer{border-top:1px solid var(--border-soft); padding:30px 28px; t
   header.topbar nav.main-nav button{flex:none; width:100%; min-height:44px; padding:11px 14px; font-size:14.5px; text-align:left; white-space:nowrap;}
   header.topbar nav.main-nav button.nav-cta{margin:4px 0 0; padding:11px 14px;}
 }
-.cert-extras-card > div:first-child{border-top:0 !important; margin-top:0 !important; padding-top:0 !important;}
+.cert-sec > summary{list-style:none; cursor:pointer; font-weight:700; display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding:2px 0; user-select:none;}
+.cert-sec > summary::-webkit-details-marker{display:none;}
+.cert-sec > summary::before{content:'▸'; color:var(--teal); font-size:13px; width:14px; flex:none;}
+.cert-sec[open] > summary::before{content:'▾';}
+.cert-sec-corpo{margin-top:8px;}
+.cert-sec-n{font-weight:400; color:var(--ink-muted); font-size:12.5px;}
+.cert-sec-venc{font-weight:700; color:var(--coral,#e8665a); font-size:12.5px;}
 /* Minhas Certidões: celular em uma coluna (Verificar o CNPJ primeiro); notebook em duas colunas, a da direita fixa e com rolagem própria */
 .cert-cols, .cert-col-esq, .cert-col-dir{display:contents;}
 .cert-cols{display:flex; flex-direction:column;}
@@ -5108,29 +5114,69 @@ function empresaExtrasHTML(e, pre){
   </div>`;
 }
 // Certidões (Minhas Certidões): verificar o CNPJ e emitir/anexar certidões. Fica fora do cadastro.
-function certPortaisHTML(){ return portaisDocsPanelHTML().replace('class="panel"','class="cert-portais" style="margin:0 0 14px;"'); }
+// Seções que abrem e fecham (o estado fica guardado enquanto a pessoa usa a tela)
+let _certSec = { certs:true, outros:true, verif:true, portais:true, extras:true };
+function certSecToggle(k, aberto){ _certSec[k] = !!aberto; }
+function certSecHTML(k, titulo, corpo, resumo){
+  return `<details class="cert-sec"${_certSec[k] ? ' open' : ''} ontoggle="certSecToggle('${k}', this.open)"><summary>${titulo}${resumo || ''}</summary><div class="cert-sec-corpo">${corpo}</div></details>`;
+}
+// Ordem da lista: vencidas e mais perto de vencer primeiro; depois as sem data; por fim as sem validade
+function certOrdemChave(chave){
+  const raw = (userProfile && userProfile.documentosRaw) || {};
+  if(certSemVal(chave)) return [3, ''];
+  const iso = (raw.certidoesVenc || {})[chave];
+  if(iso) return [0, iso];
+  if(!certTemData(chave)) return [certArqInfo(chave) ? 3 : 2, ''];   // documento que não vence (ex.: comprovante do CNPJ)
+  return [2, ''];
+}
+function certOrdenar(itens){
+  return itens.map((x, i)=>({ ...x, k: certOrdemChave(x.chave), i }))
+    .sort((x, y)=>x.k[0] - y.k[0] || (x.k[1] < y.k[1] ? -1 : x.k[1] > y.k[1] ? 1 : 0) || x.i - y.i);
+}
+function certResumoSecao(itens){
+  const venc = itens.filter(x=>x.k[0] === 0 && Math.round((new Date(x.k[1] + 'T12:00:00') - new Date()) / 86400000) < 0).length;
+  return ' <span class="cert-sec-n">(' + itens.length + ')</span>' + (venc ? ' <span class="cert-sec-venc">⚠ ' + venc + (venc === 1 ? ' vencida' : ' vencidas') + '</span>' : '');
+}
+function certPortaisHTML(){
+  const corpo = portaisDocsPanelHTML().replace(/<h4>.*?<\/h4>/, '').replace('<div class="panel">', '<div>');
+  return '<div class="emp-card cert-portais" style="margin-top:10px;">' + certSecHTML('portais', 'Onde emitir cada documento', corpo) + '</div>';
+}
 function empresaCertidoesHTML(e, pre){
   const cnpj = soDigitos(e.cnpj);
   const certs = ['cnd_pj','fgts','cndt','cnpj'].map(k=>PORTAIS_DOCS.find(p=>p.chave===k) || PORTAIS_DOCS_PADRAO.find(p=>p.chave===k)).filter(Boolean);
-  return `<div class="cert-cols"><div class="cert-col-esq"><div class="emp-card cert-emitir-card" style="margin-top:10px;">
-    <div style="font-weight:700; margin-bottom:4px;">Emitir certidões negativas</div>
-    ${ehPro()
-      ? '<div style="display:flex; flex-direction:column; gap:10px;">' + certs.map(c=>certLinhaHTML(c, pre)).join('') + certMunicipaisHTML(e, pre) + certLinhaHTML({ chave:'conselho', nome:'Certidão negativa do conselho profissional', url:'' }, pre) + certOutrasHTML(pre) + '</div><div style="font-size:11.5px; opacity:.75; margin-top:8px;">Os links levam aos portais oficiais; a emissão é feita lá, com o CNPJ da empresa.' + (pre === 'perfil' ? ' Marque a data de vencimento de cada certidão para ser avisado.' : '') + '</div>'
-      : travaProHTML('Links para emitir as certidões: disponível no Plano Transformare Pro')}
-  </div></div><div class="cert-col-dir"><div class="emp-card cert-verif-card" style="margin-top:10px;">
-    <div style="font-weight:700; margin-bottom:4px;">Verificar o CNPJ</div>
-    <div style="font-size:13px;">Consulta, em fontes públicas, as sanções (CEIS e CNEP). SICAF e CNES ficam em “Emissão / outras consultas”, logo abaixo.</div>
+  let esquerda;
+  if(!ehPro()){
+    esquerda = '<div class="emp-card cert-emitir-card" style="margin-top:10px;"><div style="font-weight:700; margin-bottom:4px;">Certidões</div>' + travaProHTML('Links para emitir as certidões: disponível no Plano Transformare Pro') + '</div>';
+  } else {
+    const itCerts = certOrdenar([
+      ...certs.map(c=>({ chave:c.chave, html:certLinhaHTML(c, pre) })),
+      { chave:'municipal', html:certMunicipaisHTML(e, pre) },
+      { chave:'conselho', html:certLinhaHTML({ chave:'conselho', nome:'Certidão negativa do conselho profissional', url:'' }, pre) }
+    ].filter(x=>x.html));
+    const itOutros = certOrdenar(certOutrosItens(pre));
+    const nota = '<div style="font-size:11.5px; opacity:.75; margin-top:8px;">Os links levam aos portais oficiais; a emissão é feita lá, com o CNPJ da empresa.' + (pre === 'perfil' ? ' Marque a data de vencimento de cada certidão para ser avisado. Ordem: as vencidas e as que vencem primeiro ficam no alto.' : '') + '</div>';
+    const corpoCerts = '<div style="display:flex; flex-direction:column; gap:10px;">' + itCerts.map(x=>x.html).join('') + '</div>' + nota;
+    const corpoOutros = '<div style="display:flex; flex-direction:column; gap:10px;">' + itOutros.map(x=>x.html).join('') + '</div>'
+      + '<div style="margin-top:8px;"><button type="button" class="btn-ghost" style="padding:5px 12px; font-size:12.5px;" onclick="certAdicionarDoc()">＋ Adicionar documento</button></div>';
+    esquerda = '<div class="emp-card cert-emitir-card" style="margin-top:10px;">'
+      + certSecHTML('certs', 'Certidões', corpoCerts, certResumoSecao(itCerts))
+      + (pre === 'perfil' ? '<div style="height:12px;"></div>' + certSecHTML('outros', 'Outros documentos', corpoOutros, certResumoSecao(itOutros)) : '')
+      + '</div>';
+  }
+  const verifCorpo = `<div style="font-size:13px;">Consulta, em fontes públicas, as sanções (CEIS e CNEP). SICAF e CNES ficam em “Emissão / outras consultas”, logo abaixo.</div>
     ${ehPro()
       ? `<button class="btn-ghost" id="${pre}-verif-btn" style="margin-top:8px;" onclick="verificarCnpj('${pre}')">Verificar agora</button><div id="${pre}-verif" style="margin-top:8px;"></div>`
       : `<div style="margin-top:8px;">${travaProHTML('Verificação automática: disponível no Plano Transformare Pro')}</div>`}
-    <div style="font-size:12px; margin-top:8px;">Prefere conferir à mão? <a href="https://portaldatransparencia.gov.br/sancoes/consulta" target="_blank" rel="noopener" style="color:var(--teal);">Sanções no Portal da Transparência ↗</a> (informe o CNPJ ${esc(formatarCnpj(cnpj))}).</div>
-  </div>${certPortaisHTML()}${ehPro() ? '<div class="emp-card cert-extras-card" style="margin-top:10px;">' + consultasExtrasBaseHTML(pre) + '</div>' : ''}</div></div>`;
+    <div style="font-size:12px; margin-top:8px;">Prefere conferir à mão? <a href="https://portaldatransparencia.gov.br/sancoes/consulta" target="_blank" rel="noopener" style="color:var(--teal);">Sanções no Portal da Transparência ↗</a> (informe o CNPJ ${esc(formatarCnpj(cnpj))}).</div>`;
+  const direita = '<div class="emp-card cert-verif-card" style="margin-top:10px;">' + certSecHTML('verif', 'Verificar o CNPJ', verifCorpo) + '</div>'
+    + certPortaisHTML()
+    + (ehPro() ? '<div class="emp-card cert-extras-card" style="margin-top:10px;">' + certSecHTML('extras', 'Emissão / outras consultas', consultasExtrasBaseHTML(pre)) + '</div>' : '');
+  return '<div class="cert-cols"><div class="cert-col-esq">' + esquerda + '</div><div class="cert-col-dir">' + direita + '</div></div>';
 }
 /* Tópico "Emissão / outras consultas": SICAF e CNES (link para emitir/consultar + resultado da verificação, quando houver). */
 function consultasExtrasBaseHTML(pre){
   const a = (u, t) => `<a href="${u}" target="_blank" rel="noopener" style="color:var(--teal); font-weight:600;">${t} ↗</a>`;
-  return `<div style="font-weight:700; margin-top:10px; padding-top:10px; border-top:1px solid var(--border-soft);">Emissão / outras consultas</div>
-    <div class="cert-card"><div>${a('https://www.gov.br/compras/pt-br', 'SICAF — Compras.gov.br (cadastro de fornecedores)')}</div><div id="${pre}-sicaf-res" style="margin-top:4px; font-size:12.5px;"></div>
+  return `<div class="cert-card"><div>${a('https://www.gov.br/compras/pt-br', 'SICAF — Compras.gov.br (cadastro de fornecedores)')}</div><div id="${pre}-sicaf-res" style="margin-top:4px; font-size:12.5px;"></div>
       <div style="font-size:11.5px; opacity:.75; margin-top:4px;">Exigido em licitações federais; muitos credenciamentos municipais não pedem.</div></div>
     <div class="cert-card"><div>${a('https://cnes.datasus.gov.br/', 'CNES — Cadastro Nacional de Estabelecimentos de Saúde')}</div><div id="${pre}-cnes-res" style="margin-top:4px; font-size:12.5px;"></div>
       <div style="font-size:11.5px; opacity:.75; margin-top:4px;">Muitos editais de saúde pedem o cadastro do estabelecimento. A verificação do CNPJ (acima) mostra aqui o resultado.</div></div>`;
@@ -5189,7 +5235,16 @@ async function certGravarRaw(patch){
   if(error) return false;
   userProfile.documentosRaw = novo; return true;
 }
-function certRefazerCadastro(){ try{ const el = document.getElementById('perfil-certidoes'); if(el && userProfile && (userProfile.empresa || empresaForm.perfil)) el.innerHTML = empresaCertidoesHTML(userProfile.empresa || empresaForm.perfil, 'perfil'); }catch(e){} }
+function certRefazerCadastro(){
+  try{
+    const el = document.getElementById('perfil-certidoes');
+    if(el && userProfile && (userProfile.empresa || empresaForm.perfil)){
+      const rol = ['.cert-col-esq', '.cert-col-dir'].map(q=>{ const c = el.querySelector(q); return c ? c.scrollTop : 0; });
+      el.innerHTML = empresaCertidoesHTML(userProfile.empresa || empresaForm.perfil, 'perfil');
+      ['.cert-col-esq', '.cert-col-dir'].forEach((q, i)=>{ const c = el.querySelector(q); if(c) c.scrollTop = rol[i]; });
+    }
+  }catch(e){}
+}
 async function certRenomear(chave){
   if(!userProfile || !_sb) return;
   const atual = document.querySelector('[data-cert-nome="' + chave + '"]');
@@ -5234,14 +5289,12 @@ async function certExcluirDoc(chave){
   if(!(await certGravarRaw({ certidoesArq: mapa, docsExtras: ex, certidoesNomes: nomes, certidoesVenc: venc, certidoesSemVal: semv }))){ toast('Não foi possível excluir agora.'); return; }
   certRefazerCadastro(); toast('Documento excluído.');
 }
-function certOutrasHTML(pre){
-  if(pre !== 'perfil' || !userProfile) return '';
+function certOutrosItens(pre){
+  if(pre !== 'perfil' || !userProfile) return [];
   const raw = userProfile.documentosRaw || {};
   const arq = raw.certidoesArq || {}, ex = raw.docsExtras || {};
   const ks = [...new Set([...Object.keys(ex), ...Object.keys(arq).filter(k=>k.indexOf('x_') === 0 && arq[k].cadastro)])];
-  const lista = ks.map(k=>certLinhaHTML({ chave:k, nome:(ex[k] && ex[k].rotulo) || (arq[k] && arq[k].rotulo) || 'Documento', url:'' }, pre)).join('');
-  return '<div style="font-weight:700; margin-top:6px;">Outros documentos</div>' + lista
-    + '<div><button type="button" class="btn-ghost" style="padding:5px 12px; font-size:12.5px;" onclick="certAdicionarDoc()">＋ Adicionar documento</button></div>';
+  return ks.map(k=>({ chave:k, html:certLinhaHTML({ chave:k, nome:(ex[k] && ex[k].rotulo) || (arq[k] && arq[k].rotulo) || 'Documento', url:'' }, pre) }));
 }
 function certLinhaHTML(c, pre){
   const logado = pre === 'perfil' && userProfile;
@@ -5660,6 +5713,7 @@ async function salvarCertidao(chave, valor){
   const el = document.getElementById('cert-st-' + chave); if(el) el.innerHTML = certStatusHTML(chave, valor);
   try{ const cd = el && el.closest('.cert-card'); if(cd){ const venc = !!valor && Math.round((new Date(valor + 'T12:00:00') - new Date()) / 86400000) < 0; cd.classList.toggle('cert-vencida', venc); cd.classList.toggle('cert-ok', !venc && (!!valor || !!certArqInfo(chave))); } }catch(e){}
   if(valor){ const cp = document.getElementById('cert-' + chave); const dd = cp && cp.parentElement && cp.parentElement.querySelector('.cert-dias'); if(dd) dd.remove(); }
+  certRefazerCadastro();   // reordena a lista pelo vencimento
   certCkAtualizar(chave);
   document.querySelectorAll('.cert-ck[data-chave="' + chave + '"]').forEach(e=>{ const li = e.closest('[id^="doc-item-"]'); const m = li && li.id.match(/^doc-item-(\d+)-(\d+)$/); if(m) docRefresh(+m[1], +m[2]); });
   toast('Data salva.');
