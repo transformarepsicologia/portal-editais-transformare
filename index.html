@@ -7436,6 +7436,20 @@ function entendaNotaHTML(ad){
   const admBox = adm ? `<br><span style="opacity:.7;">[Admin] ${f(ad.pontos)} de ${f(ad.total)} pontos · ` + ad.det.map(d=>`${esc(d.rotulo)} ${f(d.pts)}/${f(d.max)}`).join(' · ') + '</span>' : '';
   return `<p class="nota-resumo">${t}${admBox}</p>`;
 }
+// Busca no Google do documento do checklist (inclui a cidade do CNPJ quando o documento é municipal/estadual)
+function googleDoDocumentoURL(texto){
+  const base = String(texto || '').replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim();
+  const emp = (userProfile && userProfile.empresa) || {};
+  const local = /municipal|estadual|prefeitura|tribut|fal[eê]ncia|distribuidor/i.test(base) ? ' ' + [emp.municipio, emp.uf].filter(Boolean).join(' ') : '';
+  return 'https://www.google.com/search?q=' + encodeURIComponent(('emitir ' + base + local).trim());
+}
+// Menu "Buscar link": os principais links cadastrados no Radar + busca no Google (aparece nos itens sem link de emissão)
+function docBuscaMenuHTML(texto){
+  const links = (PORTAIS_DOCS || []).filter(l=>l.url);
+  const itens = links.map(l=>`<a class="doc-edit-link" style="display:block; text-decoration:none;" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">↗ ${esc(l.nome)}</a>`).join('');
+  const goog = `<a class="doc-edit-link" style="display:block; text-decoration:none; color:var(--teal); font-weight:700;" href="${esc(googleDoDocumentoURL(texto))}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">🔍 Pesquisar no Google</a>`;
+  return ` <details class="doc-menu doc-busca" onclick="event.stopPropagation()"><summary title="Não achou o link de emissão? Veja os principais links ou pesquise no Google">🔎 Buscar link</summary><div class="doc-menu-lista" style="max-height:60vh; overflow-y:auto;">${goog}${links.length ? '<div class="doc-menu-sep">Principais links do Radar</div>' + itens : ''}</div></details>`;
+}
 function portalDoDocumento(texto){
   const t = String(texto||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const por = chave => PORTAIS_DOCS.find(x=>x.chave===chave) || null;
@@ -7538,6 +7552,7 @@ function linkEmitirDocHTML(texto, o, i){
                  : `<button type="button" class="doc-edit-link" onclick="event.stopPropagation(); removerCertidao('${chaveAnexo}')">✕ Remover anexo</button>`);
     }
     if(livre && !temArq) itens += pes.anexo ? btp('Tirar o botão de anexo deste item', 'pessoalAnexo', '✕ Tirar botão de anexo') : btp('Criar um botão para anexar este documento', 'pessoalAnexo', '📎 Anexar');
+    if(!temArq) itens += `<a class="doc-edit-link" style="display:block; text-decoration:none;" href="${esc(googleDoDocumentoURL(texto))}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">🔍 Pesquisar no Google</a>`;
     if(!temArq) itens += btp('Cadastrar ou alterar o link deste documento só para você', 'pessoalLink', '🔗 Adicionar link');   // com o documento anexado, link para emitir não faz sentido
     itens += btp('Renomear este item só para você', 'docMenuRenomear', '✎ Renomear');
     itens += btp('Subir este item uma posição', 'ckSubir', '⬆ Subir') + btp('Descer este item uma posição', 'ckDescer', '⬇ Descer');
@@ -7550,7 +7565,7 @@ function linkEmitirDocHTML(texto, o, i){
     itens += ferrAdm;
     meus += ` <details class="doc-menu" onclick="event.stopPropagation()"><summary title="Mais opções deste item">⋯ <span class="doc-menu-dica">clique aqui</span></summary><div class="doc-menu-lista">${itens}</div></details>`;
   }
-  if(!url) return anexada + ferr + meus;
+  if(!url){ const anexJa = !!(userProfile && chaveAnexo && certArqInfo(chaveAnexo)); return anexada + (anexJa ? '' : docBuscaMenuHTML(texto)) + ferr + meus; }
   // com o documento já anexado, o "Emitir aqui" some; ao remover o anexo (venceu), ele volta
   const jaAnexado = !!(userProfile && chaveAnexo && certArqInfo(chaveAnexo));
   const avisoPt = (!jaAnexado && !pesLink && ov === undefined) ? ((portalDoDocumento(texto) || {}).aviso || '') : '';
