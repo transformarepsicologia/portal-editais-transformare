@@ -7968,6 +7968,7 @@ async function sincronizarChecklist(){
   try{
     const { data, error } = await _sb.from('checklist_docs').select('edital_id,marcados,lista_base');
     if(error) return;
+    const antes = JSON.stringify(docChecks) + JSON.stringify(_listaBase);
     const noServidor = new Set();
     _listaBase = {};
     (data || []).forEach(r=>{ noServidor.add(r.edital_id); docChecks[r.edital_id] = r.marcados || {}; if(Array.isArray(r.lista_base) && r.lista_base.length) _listaBase[r.edital_id] = r.lista_base; });
@@ -7977,9 +7978,13 @@ async function sincronizarChecklist(){
       .map(k=>({ user_id: userProfile.id, edital_id: Number(k), marcados: docChecks[k] }));
     if(subir.length) await _sb.from('checklist_docs').upsert(subir, { onConflict:'user_id,edital_id' });
     await storeSet(ukey('docChecks'), docChecks);
+    // Só redesenha a página se algo mudou (ex.: marcação feita em outro aparelho); ao voltar de um anexo aberto em outra aba, nada muda e a página fica onde estava.
+    const mudou = subir.length > 0 || (JSON.stringify(docChecks) + JSON.stringify(_listaBase)) !== antes;
+    if(!mudou) return;
+    const y = window.scrollY, volta = () => { try{ window.scrollTo(0, y); }catch(e){} };
     const det = document.getElementById('view-detalhe');
-    if(det && det.classList.contains('active') && currentDetailId != null) openDetalhe(currentDetailId);
-    else if(typeof renderMinhaConta === 'function' && document.getElementById('view-minha-conta').classList.contains('active')) renderMinhaConta();
+    if(det && det.classList.contains('active') && currentDetailId != null){ openDetalhe(currentDetailId); volta(); requestAnimationFrame(volta); setTimeout(volta, 80); }
+    else if(typeof renderMinhaConta === 'function' && document.getElementById('view-minha-conta').classList.contains('active')){ renderMinhaConta(); volta(); requestAnimationFrame(volta); }
   }catch(e){}
 }
 /* ===== Checklists pessoais (estilo Trello): incluir/remover itens, "Meu checklist" e ocultar concluídos =====
