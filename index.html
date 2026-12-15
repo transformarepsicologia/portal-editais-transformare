@@ -7529,6 +7529,7 @@ function linkEmitirDocHTML(texto, o, i){
   // ferramentas do administrador: ficam no menu ⋯ (vale para todos os usuários deste edital)
   const ferrAdm = adm ? '<div class="doc-menu-sep">Administrador · vale para todos</div>'
                      + bt('', 'Editar o texto deste item do checklist', 'editarItemChecklist', '✎ Editar item')
+                     + bt('', 'Dividir este item em dois ou mais itens', 'dividirItemChecklist', '✂ Dividir item')
                      + bt('', 'Cadastrar ou alterar o link deste documento neste edital', 'editarLinkChecklist', '✎ Link do edital')
                      + (url ? bt('', 'Excluir o link deste documento neste edital', 'excluirLinkChecklist', '🗑 Excluir link do edital') : '') : '';
   const ferr = '';
@@ -7555,6 +7556,7 @@ function linkEmitirDocHTML(texto, o, i){
     if(!temArq) itens += `<a class="doc-edit-link" style="display:block; text-decoration:none;" href="${esc(googleDoDocumentoURL(texto))}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">🔍 Pesquisar no Google</a>`;
     if(!temArq) itens += btp('Cadastrar ou alterar o link deste documento só para você', 'pessoalLink', '🔗 Adicionar link');   // com o documento anexado, link para emitir não faz sentido
     itens += btp('Renomear este item só para você', 'docMenuRenomear', '✎ Renomear');
+    itens += btp('Dividir este item em dois, só na sua lista', 'dividirItemPessoal', '✂ Dividir em dois');
     itens += btp('Subir este item uma posição', 'ckSubir', '⬆ Subir') + btp('Descer este item uma posição', 'ckDescer', '⬇ Descer');
     itens += btp('Tirar este item da sua lista (dá para restaurar)', 'ckRemoverOficial', '🗑 Excluir');
     itens += btp('Este documento não se aplica a mim', 'docNaoSeAplica', '🚫 Não se aplica');
@@ -7606,6 +7608,53 @@ async function editarItemChecklist(oppId, i){
   o.documentos = lista; o.documentosPadrao = false;
   openDetalhe(oppId);
   toast('Item do checklist salvo');
+}
+/* Dividir um item em dois. O texto vem com uma sugestão de corte; o ponto de corte é marcado com " || ".
+   A segunda parte já vem com o título do item (o que vem antes dos dois-pontos), para continuar claro. */
+function _sugerirDivisao(texto){
+  const t = String(texto || '').replace(/\s+/g, ' ').trim();
+  const dp = t.indexOf(': '), prefixo = dp > 0 ? t.slice(0, dp + 1) : '';
+  const corpo = prefixo ? t.slice(dp + 2) : t;
+  const m = corpo.match(/ (?:e|ou) (?=[A-ZÁÉÍÓÚÂÊÔÃÕÇ])|; | \/ /);
+  if(!m) return t + ' || ';
+  const a = corpo.slice(0, m.index), b = corpo.slice(m.index + m[0].length);
+  return (prefixo ? prefixo + ' ' : '') + a.replace(/[.;,]\s*$/, '') + ' || ' + (prefixo ? prefixo + ' ' : '') + b;
+}
+function _lerDivisao(resp){ return String(resp || '').split('||').map(x=>x.replace(/\s+/g,' ').trim()).filter(Boolean); }
+const _AJUDA_DIVIDIR = 'Marque com || o ponto onde o item deve ser dividido (pode usar mais de um). Ajuste o texto de cada parte se precisar:';
+async function dividirItemChecklist(oppId, i){
+  const o = oportunidades.find(x=>x.id===oppId); if(!o || !_sb || oppId < 900000) return;
+  const lista = [...(o.documentos || [])]; const texto = lista[i]; if(texto == null) return;
+  const resp = prompt(_AJUDA_DIVIDIR, _sugerirDivisao(texto));
+  if(resp === null) return;
+  const partes = _lerDivisao(resp);
+  if(partes.length < 2){ toast('Para dividir, use || entre as partes.'); return; }
+  if(new Set(partes.map(_chaveDoc)).size < partes.length){ toast('As partes não podem ser iguais.'); return; }
+  lista.splice(i, 1, ...partes);
+  const { data, error } = await _sb.from('editais').update({ documentos: lista }).eq('id', oppId - 900000).select('id');
+  if(error || !data || !data.length){ toast('Não gravou a divisão' + (error ? ' (' + error.message + ')' : '')); return; }
+  // o link próprio do item fica na primeira parte
+  const antiga = _chaveDoc(texto);
+  if(o.linksDocs && o.linksDocs[antiga] !== undefined){
+    const novo = { ...o.linksDocs }; novo[_chaveDoc(partes[0])] = novo[antiga]; delete novo[antiga];
+    await _gravarLinksDocs(o, oppId, novo);
+  }
+  o.documentos = lista; o.documentosPadrao = false;
+  openDetalhe(oppId);
+  toast('Item dividido em ' + partes.length + '. Quem usa este checklist vê o aviso de lista atualizada.');
+}
+// Só para o próprio usuário: a primeira parte fica no lugar do item (renomeado) e as demais entram como itens dele, logo abaixo da lista
+async function dividirItemPessoal(oid, i){
+  const o = oportunidades.find(x=>x.id===oid); if(!o || !userProfile) return;
+  const texto = docsPreview(o.documentos)[i]; if(texto == null) return;
+  const resp = prompt(_AJUDA_DIVIDIR, _sugerirDivisao(docPessoal(o, texto).nome || texto));
+  if(resp === null) return;
+  const partes = _lerDivisao(resp);
+  if(partes.length < 2){ toast('Para dividir, use || entre as partes.'); return; }
+  if(!(await gravarPessoal(oid, texto, { nome: partes[0] }))) return;
+  if(!(await ckGravar(oid, c=>{ c.extras = c.extras || []; partes.slice(1).forEach(t=>c.extras.push({ id: ckId(), t: t.slice(0, 160), done: false })); }))) return;
+  openDetalhe(oid);
+  toast('Item dividido na sua lista. As outras partes ficaram em "Incluir outro documento".');
 }
 /* Seletor de links salvos: o botão "✎ link" abre a lista dos links já cadastrados (tabela links_documentos),
    com busca e os mais parecidos com o item no topo. Assim dá para vincular um deles a este item mesmo quando
