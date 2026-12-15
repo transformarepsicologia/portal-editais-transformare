@@ -594,6 +594,10 @@ html[data-theme="light"] .op-meta{color:var(--teal-deep);}
 .doc-check{width:16px;height:16px; border:1.5px solid var(--border); border-radius:4px; flex-shrink:0; display:flex; align-items:center; justify-content:center;}
 .doc-check.checked{background:var(--teal); border-color:var(--teal); color:var(--bg); font-size:11px;}
 .doc-list li.checked-text{}   /* item marcado: só a caixa muda, o texto não é riscado */
+.doc-list li{border:1px solid var(--teal); background:rgba(47,217,196,.05); border-radius:10px; padding:9px 11px;}   /* borda verde em cada item, como em Minhas certidões */
+.doc-list li.doc-venc{border-color:var(--coral,#e8665a); background:rgba(232,102,90,.08);}
+.doc-list li.doc-venc .doc-txt{color:var(--coral,#e8665a);}
+.doc-list li.doc-na{border-color:var(--border); background:transparent;}
 .doc-list li.doc-na{color:var(--ink-dim); opacity:.65;}
 .doc-na-tag{font-size:11px; border:1px solid var(--border); border-radius:10px; padding:1px 7px; margin-left:8px; white-space:nowrap;}
 .doc-na-btn{margin-left:auto; background:none; border:none; color:var(--ink-dim); font-size:11px; text-decoration:underline; cursor:pointer; padding:2px 4px; white-space:nowrap; font-family:inherit;}
@@ -6984,7 +6988,7 @@ function openDetalhe(id){
           ${ckBarraHTML(o.id, 'oficial')}
           <ul class="doc-list ${ckOcultando(o.id, 'oficial') ? 'ocultar-ok' : ''}" id="doc-list-${o.id}">
             ${ckOrdenar(o.id, docsVisiveis).map(i=>{ const d = docsVisiveis[i]; if(ckRemovido(o.id, d)) return ''; const ef = docEstadoEf(o, d, checks[i]); return `
-              <li class="${ef==='na'?'doc-na':(ef?'checked-text':'')}" id="doc-item-${o.id}-${i}">${docItemInner(o, d, i, ef)}${_sairam.has(d) ? '<div style="font-size:12px; color:var(--amber); margin-top:4px;">⚠ Este item saiu da lista atualizada do edital. Ao atualizar o seu checklist, ele é retirado.</div>' : ''}</li>`; }).join('')}
+              <li class="${ef==='na'?'doc-na':(ef?'checked-text':'')}${docAuto(o, d) === false ? ' doc-venc' : ''}" id="doc-item-${o.id}-${i}">${docItemInner(o, d, i, ef)}${_sairam.has(d) ? '<div style="font-size:12px; color:var(--amber); margin-top:4px;">⚠ Este item saiu da lista atualizada do edital. Ao atualizar o seu checklist, ele é retirado.</div>' : ''}</li>`; }).join('')}
           </ul>
           <div id="doc-extras-${o.id}">${ckExtrasHTML(o.id)}</div>
           ${o.documentosPadrao ? `<p style="font-size:12px; color:var(--ink-dim); margin-top:8px; line-height:1.5;">Lista padrão: este edital ainda não teve os documentos detalhados pela Transformare. Confira a lista oficial no edital.</p>` : ''}
@@ -8406,7 +8410,7 @@ function docRefresh(oid, idx){
   const estado = o ? docEstadoEf(o, d0, (docChecks[oid] || {})[idx]) : (docChecks[oid] || {})[idx];
   if(o && item){
     const d = d0;
-    item.className = estado==='na' ? 'doc-na' : (estado===true ? 'checked-text' : '');
+    item.className = (estado==='na' ? 'doc-na' : (estado===true ? 'checked-text' : '')) + (docAuto(o, d) === false ? ' doc-venc' : '');
     item.innerHTML = docItemInner(o, d, idx, estado);
   }
   const progressEl = document.getElementById(`doc-progress-${oid}`);
