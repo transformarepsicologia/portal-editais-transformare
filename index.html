@@ -6979,12 +6979,12 @@ function openDetalhe(id){
           ${ehPro() ? `<button type="button" class="btn-ghost" id="btn-baixar-docs-${o.id}" style="padding:5px 12px; font-size:12.5px; margin:0 0 10px;" onclick="baixarDocsEdital(${o.id})" title="Baixa todos os arquivos anexados neste checklist em uma pasta (arquivo ZIP) com o nome do edital">⬇ Baixar todos os documentos</button>` : ''}
           ${ehPro() ? `<button type="button" class="btn-ghost" id="btn-email-docs-${o.id}" style="padding:5px 12px; font-size:12.5px; margin:0 0 10px;" onclick="enviarEmailBanca(${o.id})" title="Abre um rascunho de e-mail para a banca avaliadora, com os dados do edital e a lista dos documentos já anexados">✉ Enviar por e-mail</button>` : ''}
           ${(o.origemSupabase && typeof adminAuthed !== 'undefined' && adminAuthed) ? '<div id="pasta-edital-' + o.id + '"></div>' : ''}
-          ${(()=>{ const docsVisiveis = docsPreview(o.documentos); const ocultos = o.documentos.length - docsVisiveis.length; return `
+          ${(()=>{ const docsVisiveis = docsPreview(o.documentos); const ocultos = o.documentos.length - docsVisiveis.length; const _sairam = ckSairamSet(o); return `
           <div id="doc-progress-${o.id}">${docProgressHTML(o.id, docsVisiveis, checks)}</div>
           ${ckBarraHTML(o.id, 'oficial')}
           <ul class="doc-list ${ckOcultando(o.id, 'oficial') ? 'ocultar-ok' : ''}" id="doc-list-${o.id}">
             ${ckOrdenar(o.id, docsVisiveis).map(i=>{ const d = docsVisiveis[i]; if(ckRemovido(o.id, d)) return ''; const ef = docEstadoEf(o, d, checks[i]); return `
-              <li class="${ef==='na'?'doc-na':(ef?'checked-text':'')}" id="doc-item-${o.id}-${i}">${docItemInner(o, d, i, ef)}</li>`; }).join('')}
+              <li class="${ef==='na'?'doc-na':(ef?'checked-text':'')}" id="doc-item-${o.id}-${i}">${docItemInner(o, d, i, ef)}${_sairam.has(d) ? '<div style="font-size:12px; color:var(--amber); margin-top:4px;">⚠ Este item saiu da lista atualizada do edital. Ao atualizar o seu checklist, ele é retirado.</div>' : ''}</li>`; }).join('')}
           </ul>
           <div id="doc-extras-${o.id}">${ckExtrasHTML(o.id)}</div>
           ${o.documentosPadrao ? `<p style="font-size:12px; color:var(--ink-dim); margin-top:8px; line-height:1.5;">Lista padrão: este edital ainda não teve os documentos detalhados pela Transformare. Confira a lista oficial no edital.</p>` : ''}
@@ -7939,7 +7939,26 @@ function ckAplicarVersoes(){
       if(JSON.stringify(base) === JSON.stringify(atual)){ delete _listaBase[k]; return; }
       o.documentosNovos = atual; o.documentos = base;
     });
+    ckAtualizarSozinho();
   }catch(e){}
+}
+// Se a lista só perdeu itens (nenhum item novo nem reescrito), nada precisa ser anexado de novo: atualiza sozinho,
+// as marcações seguem os itens e a lista anterior fica guardada. Assim a lista da pessoa não fica longa e repetida.
+const _ckAuto = new Set();
+function ckAtualizarSozinho(){
+  if(!userProfile || !userProfile.id){ setTimeout(()=>{ try{ ckAtualizarSozinho(); }catch(e){} }, 2500); return; }
+  oportunidades.forEach(o=>{
+    if(!o.documentosNovos || _ckAuto.has(o.id)) return;
+    const d = ckMapaVersao(o.documentos, o.documentosNovos);
+    if(d.novosItens.length || d.ren.length || !d.removidos.length) return;
+    _ckAuto.add(o.id);
+    ckAtualizarVersao(o.id, true);
+  });
+}
+// itens da lista antiga que não existem mais na lista atualizada (usado para avisar na tela)
+function ckSairamSet(o){
+  if(!o || !o.documentosNovos) return new Set();
+  try{ return new Set(ckMapaVersao(o.documentos, o.documentosNovos).removidos); }catch(e){ return new Set(); }
 }
 // compara a lista da pessoa com a nova: mesmo texto acompanha o item; texto reescrito no mesmo lugar também
 function ckMapaVersao(base, novos){
@@ -7965,13 +7984,15 @@ function ckBannerVersaoHTML(o){
   if(d.ren.length) partes.push(d.ren.length + (d.ren.length === 1 ? ' item reescrito' : ' itens reescritos'));
   if(d.removidos.length) partes.push(d.removidos.length + (d.removidos.length === 1 ? ' item que saiu' : ' itens que saíram'));
   const lista = d.novosItens.slice(0, 6).map(t=>'<li>' + esc(t) + '</li>').join('');
+  const saiu = d.removidos.map(t=>'<li>' + esc(t) + '</li>').join('');
   return `<div class="atencao-box" style="margin:0 0 12px;">🔄 <strong>A lista de documentos deste edital foi atualizada</strong>${partes.length ? ' (' + partes.join(', ') + ')' : ''}.
     Você continua vendo a sua lista de antes, com todas as suas marcações e anexos. Atualizar é opcional: ao atualizar, mantemos o que você já marcou e guardamos uma cópia da lista anterior. <strong>Atenção:</strong> talvez você precise anexar algum documento novamente, principalmente nos itens que foram reescritos.
     ${lista ? '<details style="margin-top:6px;"><summary style="cursor:pointer;">Ver os itens novos</summary><ul style="margin:6px 0 0 18px;">' + lista + '</ul></details>' : ''}
+    ${saiu ? '<details style="margin-top:6px;" open><summary style="cursor:pointer;">Itens da sua lista que saíram (estão marcados com ⚠ abaixo)</summary><ul style="margin:6px 0 0 18px;">' + saiu + '</ul></details>' : ''}
     <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;"><button type="button" class="btn-primary" style="padding:7px 14px; font-size:13px;" onclick="ckAtualizarVersao(${o.id})">Atualizar o meu checklist</button>
     <button type="button" class="btn-ghost" style="padding:7px 14px; font-size:13px;" onclick="this.closest('.atencao-box').style.display='none'">Agora não</button></div></div>`;
 }
-async function ckAtualizarVersao(oid){
+async function ckAtualizarVersao(oid, silencioso){
   const o = oportunidades.find(x=>x.id === oid); if(!o || !o.documentosNovos || !userProfile) return;
   const base = o.documentos, novos = o.documentosNovos, d = ckMapaVersao(base, novos);
   const raw = userProfile.documentosRaw || {};
@@ -7988,11 +8009,11 @@ async function ckAtualizarVersao(oid){
     if(Array.isArray(cks[oid].removidos)) cks[oid].removidos = cks[oid].removidos.map(troca);
   }
   const copia = { ...(raw.checklistAnterior || {}), [oid]: { em: new Date().toISOString(), lista: base, marcados: antes } };   // nada se perde: a lista e as marcações de antes ficam guardadas
-  if(!(await certGravarRaw({ docsPessoais: { ...(raw.docsPessoais || {}), [oid]: pess }, checklists: cks, checklistAnterior: copia }))){ toast('Não foi possível atualizar agora. Tente de novo.'); return; }
+  if(!(await certGravarRaw({ docsPessoais: { ...(raw.docsPessoais || {}), [oid]: pess }, checklists: cks, checklistAnterior: copia }))){ if(silencioso) _ckAuto.delete(oid); else toast('Não foi possível atualizar agora. Tente de novo.'); return; }
   docChecks[oid] = depois; await storeSet(ukey('docChecks'), docChecks);
-  if(!(await salvarChecklistNaConta(oid, { lista_base: null }))){ toast('Não foi possível atualizar agora. Tente de novo.'); return; }
+  if(!(await salvarChecklistNaConta(oid, { lista_base: null }))){ if(silencioso) _ckAuto.delete(oid); else toast('Não foi possível atualizar agora. Tente de novo.'); return; }
   o.documentos = novos; delete o.documentosNovos; delete _listaBase[oid];
-  toast('Checklist atualizado. Confira os itens: talvez seja preciso anexar algum documento novamente.');
+  toast(silencioso ? 'Checklist atualizado: itens repetidos ou que saíram do edital foram retirados da sua lista.' : 'Checklist atualizado. Confira os itens: talvez seja preciso anexar algum documento novamente.');
   if(currentDetailId === oid) openDetalhe(oid);
   try{ opTabsRender(); }catch(e){}
 }
