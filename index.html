@@ -7949,8 +7949,8 @@ function ckAtualizarSozinho(){
   if(!userProfile || !userProfile.id){ setTimeout(()=>{ try{ ckAtualizarSozinho(); }catch(e){} }, 2500); return; }
   oportunidades.forEach(o=>{
     if(!o.documentosNovos || _ckAuto.has(o.id)) return;
-    const d = ckMapaVersao(o.documentos, o.documentosNovos);
-    if(d.novosItens.length || d.ren.length || !d.removidos.length) return;
+    const d = ckMapaVersao(o.documentos, o.documentosNovos, true);
+    if(d.novosItens.length || !d.removidos.length) return;
     if(ckOrdemSalva(o.id).length) return;   // quem montou uma ordem própria escolhe pelo aviso
     _ckAuto.add(o.id);
     ckAtualizarVersao(o.id, true);
@@ -7959,12 +7959,13 @@ function ckAtualizarSozinho(){
 // itens da lista antiga que não existem mais na lista atualizada (usado para avisar na tela)
 function ckSairamSet(o){
   if(!o || !o.documentosNovos) return new Set();
-  try{ return new Set(ckMapaVersao(o.documentos, o.documentosNovos).removidos); }catch(e){ return new Set(); }
+  try{ return new Set(ckMapaVersao(o.documentos, o.documentosNovos, true).removidos); }catch(e){ return new Set(); }
 }
 // compara a lista da pessoa com a nova: mesmo texto acompanha o item; texto reescrito no mesmo lugar também
-function ckMapaVersao(base, novos){
+function ckMapaVersao(base, novos, exato){
   const b = base.map(_normDoc), n = novos.map(_normDoc), mapa = new Array(b.length).fill(-1), usado = new Array(n.length).fill(false), ren = [];
   b.forEach((t,i)=>{ const j = n.findIndex((x,jj)=>!usado[jj] && x === t); if(j >= 0){ mapa[i] = j; usado[j] = true; } });
+  if(exato) return { mapa, ren, novosItens: novos.filter((_,j)=>!usado[j]), removidos: base.filter((_,i)=>mapa[i] === -1) };   // atualização completa: só o mesmo texto acompanha
   // texto reescrito: liga ao item novo mais parecido (palavras em comum), mesmo que a posição tenha mudado
   const pal = t => new Set(t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').split(' ').filter(w=>w.length > 2));
   const sim = (x, y) => { const A = pal(x), B = pal(y); if(!A.size || !B.size) return 0; let c = 0; A.forEach(w=>{ if(B.has(w)) c++; }); return c / Math.min(A.size, B.size); };
@@ -7979,38 +7980,41 @@ function ckMapaVersao(base, novos){
 }
 function ckBannerVersaoHTML(o){
   if(!o.documentosNovos || !userProfile) return '';
-  const d = ckMapaVersao(o.documentos, o.documentosNovos);
+  const d = ckMapaVersao(o.documentos, o.documentosNovos, true), dr = ckMapaVersao(o.documentos, o.documentosNovos, false);
   const partes = [];
   if(d.novosItens.length) partes.push(d.novosItens.length + (d.novosItens.length === 1 ? ' item novo' : ' itens novos'));
-  if(d.ren.length) partes.push(d.ren.length + (d.ren.length === 1 ? ' item reescrito' : ' itens reescritos'));
   if(d.removidos.length) partes.push(d.removidos.length + (d.removidos.length === 1 ? ' item que saiu' : ' itens que saíram'));
   const lista = d.novosItens.slice(0, 6).map(t=>'<li>' + esc(t) + '</li>').join('');
   const saiu = d.removidos.map(t=>'<li>' + esc(t) + '</li>').join('');
   return `<div class="atencao-box" style="margin:0 0 12px;">🔄 <strong>A lista de documentos deste edital foi atualizada</strong>${partes.length ? ' (' + partes.join(', ') + ')' : ''}.
-    Você continua vendo a sua lista de antes, com todas as suas marcações e anexos. Atualizar é opcional: ao atualizar, sua lista fica igual à do edital (itens e ordem), mantemos o que você já marcou e guardamos uma cópia da lista anterior. <strong>Atenção:</strong> talvez você precise anexar algum documento novamente, principalmente nos itens que foram reescritos.
+    Você continua vendo a sua lista de antes, com as suas marcações e anexos, até escolher atualizar. <strong>Atualizar completamente</strong> deixa a sua lista igual à do edital (itens e ordem): o que você marcou continua marcado nos itens que não mudaram, e guardamos uma cópia da lista anterior. <strong>Atenção:</strong> em itens reescritos pode ser preciso marcar ou anexar de novo.
     ${lista ? '<details style="margin-top:6px;"><summary style="cursor:pointer;">Ver os itens novos</summary><ul style="margin:6px 0 0 18px;">' + lista + '</ul></details>' : ''}
     ${saiu ? '<details style="margin-top:6px;" open><summary style="cursor:pointer;">Itens da sua lista que saíram (estão marcados com ⚠ abaixo)</summary><ul style="margin:6px 0 0 18px;">' + saiu + '</ul></details>' : ''}
-    <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;"><button type="button" class="btn-primary" style="padding:7px 14px; font-size:13px;" onclick="ckAtualizarVersao(${o.id})">Atualizar: lista e ordem do edital</button>
-    ${ckOrdemSalva(o.id).length ? `<button type="button" class="btn-ghost" style="padding:7px 14px; font-size:13px;" onclick="ckAtualizarVersao(${o.id}, false, true)">Atualizar e manter a minha ordem</button>` : ''}
-    <button type="button" class="btn-ghost" style="padding:7px 14px; font-size:13px;" onclick="this.closest('.atencao-box').style.display='none'">Agora não</button></div></div>`;
+    <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;"><button type="button" class="btn-primary" style="padding:7px 14px; font-size:13px;" onclick="ckClicarAtualizar(${o.id}, false)">Atualizar completamente</button>
+    ${dr.ren.length ? `<button type="button" class="btn-ghost" style="padding:7px 14px; font-size:13px;" onclick="ckClicarAtualizar(${o.id}, true)" title="Leva suas marcações para os itens que o edital reescreveu">Atualizar e levar marcações dos itens reescritos (${dr.ren.length})</button>` : ''}
+    <button type="button" class="btn-ghost" style="padding:7px 14px; font-size:13px;" onclick="this.closest('.atencao-box').style.display='none'">Agora não</button></div>
+    ${ckOrdemSalva(o.id).length ? `<label style="display:flex; gap:6px; align-items:center; margin-top:8px; font-size:12.5px;"><input type="checkbox" id="ck-mo-${o.id}"> Manter a minha ordem (em vez da ordem do edital)</label>` : ''}</div>`;
 }
-async function ckAtualizarVersao(oid, silencioso, manterOrdem){
+function ckClicarAtualizar(oid, comReescritos){ const c = document.getElementById('ck-mo-' + oid); ckAtualizarVersao(oid, false, !!(c && c.checked), !!comReescritos); }
+async function ckAtualizarVersao(oid, silencioso, manterOrdem, comReescritos){
   const o = oportunidades.find(x=>x.id === oid); if(!o || !o.documentosNovos || !userProfile) return;
-  const base = o.documentos, novos = o.documentosNovos, d = ckMapaVersao(base, novos);
+  const base = o.documentos, novos = o.documentosNovos, d = ckMapaVersao(base, novos, !comReescritos);
   const raw = userProfile.documentosRaw || {};
   // 1) marcações seguem o item
   const antes = docChecks[oid] || {}, depois = {};
   Object.keys(antes).forEach(k=>{ if(/^\d+$/.test(k)){ const j = d.mapa[Number(k)]; if(j != null && j >= 0) depois[j] = antes[k]; } else depois[k] = antes[k]; });
   // 2) notas/links/anexos, ordem e itens removidos acompanham os textos reescritos
   const pess = JSON.parse(JSON.stringify((raw.docsPessoais || {})[oid] || {}));
+  if(!comReescritos){ const vivos = new Set(novos.map(_chaveDoc)); Object.keys(pess).forEach(k=>{ if(!vivos.has(k)) delete pess[k]; }); }   // completa: notas e links de itens que saíram não ficam sobrando
   d.ren.forEach(([a, b])=>{ if(pess[a] && !pess[b]){ pess[b] = pess[a]; delete pess[a]; } });
   const cks = JSON.parse(JSON.stringify(raw.checklists || {}));
   if(cks[oid]){
     const troca = t => { const r = d.ren.find(x=>x[0] === t); return r ? r[1] : t; };
     if(manterOrdem && Array.isArray(cks[oid].ordem)) cks[oid].ordem = cks[oid].ordem.map(troca); else delete cks[oid].ordem;   // padrão: segue a ordem da lista atualizada do edital
-    if(Array.isArray(cks[oid].removidos)) cks[oid].removidos = cks[oid].removidos.map(troca);
+    if(!comReescritos) cks[oid].removidos = [];
+    else if(Array.isArray(cks[oid].removidos)) cks[oid].removidos = cks[oid].removidos.map(troca);
   }
-  const copia = { ...(raw.checklistAnterior || {}), [oid]: { em: new Date().toISOString(), lista: base, marcados: antes } };   // nada se perde: a lista e as marcações de antes ficam guardadas
+  const copia = { ...(raw.checklistAnterior || {}), [oid]: { em: new Date().toISOString(), lista: base, marcados: antes, pessoais: (raw.docsPessoais || {})[oid] || null, ajustes: (raw.checklists || {})[oid] || null } };   // nada se perde: a lista e as marcações de antes ficam guardadas
   if(!(await certGravarRaw({ docsPessoais: { ...(raw.docsPessoais || {}), [oid]: pess }, checklists: cks, checklistAnterior: copia }))){ if(silencioso) _ckAuto.delete(oid); else toast('Não foi possível atualizar agora. Tente de novo.'); return; }
   docChecks[oid] = depois; await storeSet(ukey('docChecks'), docChecks);
   if(!(await salvarChecklistNaConta(oid, { lista_base: null }))){ if(silencioso) _ckAuto.delete(oid); else toast('Não foi possível atualizar agora. Tente de novo.'); return; }
