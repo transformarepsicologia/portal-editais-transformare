@@ -7984,17 +7984,42 @@ function docProgressHTML(oid, documentos, checks){
       </div>`;
   }
   return `<div class="doc-progress-text"><span>${done} de ${total} documentos concluídos${naQtd?` · ${naQtd} não se aplica`:''}</span><span>${pct}%</span></div>
-    <div class="doc-progress-bar"><div class="doc-progress-fill" style="width:${pct}%;"></div></div>`;
+    <div class="doc-progress-bar"><div class="doc-progress-fill" style="width:${pct}%;"></div></div>${ckSalvoHTML(oid)}`;
 }
 // O checklist fica salvo na conta (tabela checklist_docs), então não se perde ao trocar de aparelho ou limpar o navegador.
 // Cada marcação grava na hora; o navegador guarda uma cópia local como reserva.
+// Edital com alteração ainda não confirmada na conta (a sincronização não pode sobrescrever o que está só neste aparelho)
+const _ckPend = new Set(), _ckSalvoEm = {};
+function ckSalvoHTML(oid){
+  if(!userProfile || !oid) return '';
+  const pend = _ckPend.has(oid), em = _ckSalvoEm[oid];
+  const txt = pend ? '<span style="color:var(--amber);">⚠ Ainda não salvou na sua conta</span>'
+    : (em ? '<span style="color:var(--teal);">✔ Salvo na sua conta às ' + new Date(em).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' }) + '</span>' : '<span style="color:var(--ink-muted);">As alterações são salvas na sua conta</span>');
+  return `<div id="ck-salvo-${oid}" style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin:8px 0 2px; font-size:12.5px;">${txt}<button type="button" class="btn-primary" style="padding:5px 14px; font-size:12.5px;" onclick="ckSalvarTudo(${oid})">💾 Salvar atualizações</button></div>`;
+}
+function ckSalvoAtualizar(oid){ const el = document.getElementById('ck-salvo-' + oid); if(el) el.outerHTML = ckSalvoHTML(oid); }
 async function salvarChecklistNaConta(oid, extra){
   if(!_sb || !userProfile || !userProfile.id) return false;
+  _ckPend.add(oid);
+  let ok = false;
   try{
     const { error } = await _sb.from('checklist_docs').upsert({ user_id: userProfile.id, edital_id: oid, marcados: docChecks[oid] || {}, atualizado_em: new Date().toISOString(), ...(extra || {}) }, { onConflict:'user_id,edital_id' });
-    return !error;
-  }catch(e){ return false; }
+    ok = !error;
+  }catch(e){ ok = false; }
+  if(ok){ _ckPend.delete(oid); _ckSalvoEm[oid] = Date.now(); }
+  ckSalvoAtualizar(oid);
+  return ok;
 }
+// Botão "Salvar atualizações": grava as marcações e os ajustes da lista deste edital e confirma na tela
+async function ckSalvarTudo(oid){
+  if(!userProfile){ toast('Entre na sua conta para salvar.'); return; }
+  toast('Salvando…');
+  const a = await salvarChecklistNaConta(oid);
+  const b = await ckGravar(oid, ()=>{});
+  if(a && b) toast('Checklist salvo na sua conta ✔');
+  else toast('Não salvou. Confira a internet e tente de novo.');
+}
+window.addEventListener('beforeunload', e=>{ if(_ckPend.size){ e.preventDefault(); e.returnValue = ''; } });
 
 /* ===== Checklist atualizado pelo ADM: quem já tinha marcações continua com a lista de antes até escolher atualizar ===== */
 let _listaBase = {};   // edital (id do cliente) -> lista de documentos que a pessoa está usando
@@ -8099,12 +8124,13 @@ async function sincronizarChecklist(){
     const antes = JSON.stringify(docChecks) + JSON.stringify(_listaBase);
     const noServidor = new Set();
     _listaBase = {};
-    (data || []).forEach(r=>{ noServidor.add(r.edital_id); docChecks[r.edital_id] = r.marcados || {}; if(Array.isArray(r.lista_base) && r.lista_base.length) _listaBase[r.edital_id] = r.lista_base; });
+    (data || []).forEach(r=>{ noServidor.add(r.edital_id); if(_ckPend.has(r.edital_id)) return; docChecks[r.edital_id] = r.marcados || {}; if(Array.isArray(r.lista_base) && r.lista_base.length) _listaBase[r.edital_id] = r.lista_base; });
     ckAplicarVersoes();   // a conta vale mais que a cópia do aparelho
     // o que só existe neste aparelho (marcado antes desta função existir) sobe para a conta
     const subir = Object.keys(docChecks).filter(k=>!noServidor.has(Number(k)) && Object.values(docChecks[k] || {}).some(Boolean))
       .map(k=>({ user_id: userProfile.id, edital_id: Number(k), marcados: docChecks[k] }));
     if(subir.length) await _sb.from('checklist_docs').upsert(subir, { onConflict:'user_id,edital_id' });
+    for(const k of [..._ckPend]) await salvarChecklistNaConta(k);   // reenvia o que não chegou à conta
     await storeSet(ukey('docChecks'), docChecks);
     // Só redesenha a página se algo mudou (ex.: marcação feita em outro aparelho); ao voltar de um anexo aberto em outra aba, nada muda e a página fica onde estava.
     const mudou = subir.length > 0 || (JSON.stringify(docChecks) + JSON.stringify(_listaBase)) !== antes;
