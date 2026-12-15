@@ -9537,7 +9537,8 @@ function renderPerfil(){
     modBox.appendChild(ch);
   });
   document.getElementById('perfil-cidade').value = u.cidade || '';
-  Promise.resolve(perfilPregaoBloco()).then(locInit);
+  _locPre = 'perfil';
+  Promise.resolve(perfilPregaoBloco()).then(()=>locInit());
   document.getElementById('perfil-rem-min').value = u.remMin || '';
   document.getElementById('perfil-rem-tipo').value = u.remTipo || 'atendimento';
   document.getElementById('perfil-escolaridade').value = u.escolaridade || '';
@@ -13468,7 +13469,7 @@ function consPerfilBase(c){
   return { email:f.email||'', whatsapp:f.telefone||'', registro:'', uf, profs, mods:[], cidade, abrs:[], remMin:null, remTipo:'atendimento', escolaridade:'', anosExp:null, atuacao:[], cnpj:'', empresa:null, especialidades:[], formatos:[], metaMensal:null, regime:'' };
 }
 function consPerfilFormHTML(){
-  const src = document.querySelector('#view-perfil .form-card'); if(!src) return '';
+  const src = document.querySelector('#view-perfil .form-card') || document.querySelector('#perfil-modal-corpo .form-card'); if(!src) return '';
   let h = src.innerHTML;
   h = h.replace(/id="perfil-/g, 'id="cons-').replace(/'perfil'/g, "'cons'");
   h = h.replace('E-mail (não pode ser alterado)', 'E-mail').replace(/(id="cons-email"[^>]*?)\s+disabled/, '$1');
@@ -13490,7 +13491,8 @@ function consPerfilPreencher(c){
     const ch = document.createElement('div'); ch.className = 'chip-opt' + ((p.mods||[]).includes(m) ? ' selected' : ''); ch.textContent = m;
     ch.onclick = ()=>ch.classList.toggle('selected'); modBox.appendChild(ch);
   });
-  set('cons-cidade', p.cidade||''); set('cons-rem-min', p.remMin||''); set('cons-rem-tipo', p.remTipo||'atendimento');
+  set('cons-cidade', p.cidade||''); _locPre = 'cons'; locInit({ cidade:p.cidade||'', uf:p.uf||'' });
+  set('cons-rem-min', p.remMin||''); set('cons-rem-tipo', p.remTipo||'atendimento');
   set('cons-escolaridade', normEscolaridade(p.escolaridade||'')); set('cons-anos-exp', p.anosExp ?? '');
   set('cons-cnpj', formatarCnpj(p.cnpj||'')); empresaForm.cons = p.empresa || null;
   chipsAtuacaoPerfil('cons', p.atuacao); renderEmpresaBox('cons');
@@ -13498,7 +13500,8 @@ function consPerfilPreencher(c){
   // campos do bloco "Contrato e valores" espelham os do cadastro (é o mesmo dado)
   const tipoCad = document.getElementById('cons-rem-tipo'), tipoCd = document.getElementById('cd-rem-tipo');
   if(tipoCad && tipoCd){ tipoCd.innerHTML = tipoCad.innerHTML; }
-  [['cons-cidade','cd-cidade'],['cons-rem-min','cd-rem-min'],['cons-rem-tipo','cd-rem-tipo']].forEach(([a,b])=>{
+  { const cd = document.getElementById('cd-cidade'); if(cd){ cd.readOnly = true; cd.title = 'Mude em "Cadastro do cliente › Cidade-base e cidades de referência"'; } }
+  [['cons-rem-min','cd-rem-min'],['cons-rem-tipo','cd-rem-tipo']].forEach(([a,b])=>{
     const ea = document.getElementById(a), eb = document.getElementById(b); if(!ea || !eb) return;
     eb.value = ea.value;
     const ev = ea.tagName === 'SELECT' ? 'change' : 'input';
@@ -14324,18 +14327,21 @@ async function pregoesPrefSalvar(silencioso){
   _pgTermos = null; pregoesUsuarioCarregar(); return true;
 }
 let _loc = { base:null, extras:[], res:[] };
+let _locPre = 'perfil';   // 'perfil' = Minha conta · 'cons' = cadastro do cliente na Consultoria
+const _lg = sfx => document.getElementById(_locPre + '-' + sfx);
 function locSync(){
-  const el = document.getElementById('perfil-cidade'); if(el) el.value = [_loc.base, ..._loc.extras].filter(Boolean).map(c => c.nome).join(', ');
-  const box = document.getElementById('perfil-loc-box'); if(!box) return;
+  const el = _lg('cidade'); if(el) el.value = [_loc.base, ..._loc.extras].filter(Boolean).map(c => c.nome).join(', ');
+  if(_locPre === 'cons'){ const cd = document.getElementById('cd-cidade'); if(cd && el) cd.value = el.value; }
+  const box = _lg('loc-box'); if(!box) return;
   const chip = (c, base, k) => `<span class="chip-opt selected" style="display:inline-block; margin:2px 4px 2px 0;">${base ? '📍 ' : ''}${esc(c.nome)}${c.uf ? '/' + esc(c.uf) : ''} <a href="#" onclick="locTirar(${base ? -1 : k}); return false;" style="color:inherit; margin-left:4px;" aria-label="Remover">✕</a></span>`;
   box.innerHTML = (_loc.base ? '<div style="font-size:11.5px; color:var(--ink-dim); margin-bottom:2px;">Cidade-base</div>' + chip(_loc.base, true) : '<div style="font-size:12.5px; color:var(--ink-dim);">Cidade-base ainda não definida. Busque abaixo.</div>')
     + '<div style="font-size:11.5px; color:var(--ink-dim); margin:8px 0 2px;">Cidades de referência</div>'
     + (_loc.extras.length ? _loc.extras.map((c,k) => chip(c, false, k)).join('') : '<span style="font-size:12.5px; color:var(--ink-dim);">Nenhuma cidade de referência.</span>');
 }
-async function locInit(){
-  const u = userProfile; if(!u) return;
+async function locInit(fonte){
+  const u = fonte || userProfile; if(!u) return;
   _loc = { base:null, extras:[], res:[] };
-  if(_pgMon && _pgMon.cidade_base){
+  if(!fonte && _pgMon && _pgMon.cidade_base){
     _loc.base = { nome:_pgMon.cidade_base, uf:_pgMon.uf_base || '', ibge:null };
     (_pgMon.municipios_extra || []).forEach(id => { const n = _pgExtraNomes[id] || ''; const m = n.split('/'); _loc.extras.push({ nome:m[0] || String(id), uf:m[1] || '', ibge:id }); });
     try{ const { data } = await _sb.from('municipios_br').select('codigo_ibge, nome, uf').eq('nome', _pgMon.cidade_base).eq('uf', _pgMon.uf_base || '').limit(1); if(data && data[0]) _loc.base.ibge = data[0].codigo_ibge; }catch(e){}
@@ -14350,7 +14356,7 @@ async function locInit(){
   locSync();
 }
 async function locBuscar(){
-  const t = (document.getElementById('perfil-loc-q')||{}).value || ''; const box = document.getElementById('perfil-loc-res'); if(!box) return;
+  const t = (_lg('loc-q')||{}).value || ''; const box = _lg('loc-res'); if(!box) return;
   const nn = t.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(); if(nn.length < 3){ box.innerHTML = '<span style="font-size:12.5px;">Digite pelo menos 3 letras.</span>'; return; }
   const { data } = await _sb.from('municipios_br').select('codigo_ibge, nome, uf').ilike('nome_norm', nn + '%').order('nome').limit(12);
   _loc.res = data || [];
@@ -14360,7 +14366,7 @@ function locEscolher(k, base){
   const m = _loc.res[k]; if(!m) return; const c = { nome:m.nome, uf:m.uf, ibge:m.codigo_ibge };
   if(base){ if(_loc.base && !_loc.extras.some(x => x.ibge === _loc.base.ibge)) {} _loc.base = c; _loc.extras = _loc.extras.filter(x => x.ibge !== c.ibge); }
   else if(!(_loc.base && _loc.base.ibge === c.ibge) && !_loc.extras.some(x => x.ibge === c.ibge)) _loc.extras.push(c);
-  document.getElementById('perfil-loc-res').innerHTML = ''; document.getElementById('perfil-loc-q').value = ''; locSync();
+  _lg('loc-res').innerHTML = ''; _lg('loc-q').value = ''; locSync();
 }
 function locTirar(k){ if(k < 0) _loc.base = null; else _loc.extras.splice(k,1); locSync(); }
 async function locSalvarMonitor(){
