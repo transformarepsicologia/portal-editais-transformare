@@ -4083,13 +4083,28 @@ function abrirMinhasCertidoes(oid, i){
   _certPick = (o && texto != null) ? { oid, i } : null;
   const ligada = _certPick ? docPessoal(o, texto).certChave : null;
   const dica = _certPick ? '<div style="font-size:12.5px; margin-bottom:10px;">Escolha o documento que vale para o item <strong>' + esc(docPessoal(o, texto).nome || texto) + '</strong>. Ele passa a aparecer anexado neste item, sem enviar de novo.</div>' : '';
-  document.getElementById('certs-modal-lista').innerHTML = dica + chaves.map(k=>{
+  const cartao = k=>{
     const nome = certNomeDe(k, CERT_ROTULOS[k] || (ex[k] && ex[k].rotulo) || (arq[k] && arq[k].rotulo) || 'Documento');
     const usar = (_certPick && arq[k]) ? (ligada === k
       ? '<span style="font-size:12.5px; color:var(--teal); font-weight:600;">✔ Em uso neste item</span> <button type="button" class="btn-ghost" style="padding:3px 10px; font-size:12px;" onclick="desvincularCertDoItem()">Desvincular</button>'
       : '<button type="button" class="btn-ghost" style="padding:4px 12px; font-size:12.5px; border-color:var(--teal); color:var(--teal);" onclick="usarCertNoItem(\'' + k + '\')">⬇ Usar neste item</button>') : '';
     return '<div class="cert-card" style="margin-bottom:8px;"><span class="cert-titulo">' + esc(nome) + '</span>' + (usar ? '<div style="margin-top:6px;">' + usar + '</div>' : '') + '<div style="margin-top:4px;"><span class="cert-ck" data-chave="' + k + '">' + certCkInner(k) + '</span></div></div>';
-  }).join('');
+  };
+  const nomeDe = k => certNomeDe(k, CERT_ROTULOS[k] || (ex[k] && ex[k].rotulo) || (arq[k] && arq[k].rotulo) || 'Documento');
+  const titulo = t => '<div style="font-weight:700; font-size:13.5px; margin:12px 0 6px;">' + t + '</div>';
+  const certs = CERT_COM_ANEXO.slice(), outros = chaves.filter(k=>!CERT_COM_ANEXO.includes(k));
+  let sug = [];
+  if(_certPick){   // os documentos mais parecidos com o item vão para o topo
+    const toks = _normBusca(docPessoal(o, texto).nome || texto).split(/[^a-z0-9]+/).filter(w=>w.length > 3);
+    const nota = k => { const alvo = _normBusca(nomeDe(k)); return toks.filter(w=>alvo.includes(w)).length; };
+    sug = chaves.filter(k=>arq[k] && nota(k) > 0).sort((x,y)=>nota(y) - nota(x)).slice(0, 3);
+  }
+  const resto = lst => lst.filter(k=>!sug.includes(k));
+  document.getElementById('certs-modal-lista').innerHTML = dica
+    + '<div style="font-size:12.5px; color:var(--ink-muted); margin-bottom:4px;">' + certs.length + ' certidões e ' + outros.length + ' outros documentos no seu cadastro.</div>'
+    + (sug.length ? titulo('⭐ Parecidos com este item') + sug.map(cartao).join('') : '')
+    + titulo('Certidões (' + resto(certs).length + ')') + resto(certs).map(cartao).join('')
+    + (resto(outros).length ? titulo('Outros documentos (' + resto(outros).length + ')') + resto(outros).map(cartao).join('') : '');
   document.getElementById('certs-modal-cadastro').onclick = ()=>{ closeModal('certs-modal'); irAoCadastro(oid); };
   openModal('certs-modal');
 }
