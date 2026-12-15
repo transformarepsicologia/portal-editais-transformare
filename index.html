@@ -8080,12 +8080,12 @@ function ckAddHTML(oid, qual, ph){
   return `<form class="ck-add" onsubmit="ckAdicionar(event,${oid},'${qual}')"><input type="text" maxlength="160" placeholder="${ph}" aria-label="${ph}"><button type="submit" class="doc-edit-link">+ Adicionar</button></form>`;
 }
 function ckItemHTML(oid, qual, it){
-  return `<li class="${it.done ? 'checked-text' : ''}" onclick="ckMarcar(${oid},'${qual}','${it.id}')"><span class="doc-check ${it.done ? 'checked' : ''}">${it.done ? '✓' : ''}</span><span class="doc-txt">${esc(it.t)}</span><button type="button" class="doc-na-btn" onclick="event.stopPropagation();ckRemover(${oid},'${qual}','${it.id}')" title="Excluir este item">excluir</button></li>`;
+  return `<li class="${it.done ? 'checked-text' : ''}" data-ck-id="${it.id}" onclick="ckMarcar(${oid},'${qual}','${it.id}')"><span class="doc-check ${it.done ? 'checked' : ''}">${it.done ? '✓' : ''}</span><span class="doc-txt">${esc(it.t)}</span><button type="button" class="doc-na-btn" onclick="event.stopPropagation();ckMoverItem(${oid},'${qual}','${it.id}',-1)" title="Subir este item" aria-label="Subir">▲</button><button type="button" class="doc-na-btn" onclick="event.stopPropagation();ckMoverItem(${oid},'${qual}','${it.id}',1)" title="Descer este item" aria-label="Descer">▼</button><button type="button" class="doc-na-btn" onclick="event.stopPropagation();ckRemover(${oid},'${qual}','${it.id}')" title="Excluir este item">excluir</button></li>`;
 }
 function ckExtrasHTML(oid){
   if(!ckPode()) return '';
   const ex = ckDe(oid).extras || [];
-  return `<ul class="doc-list ${ckOcultando(oid, 'oficial') ? 'ocultar-ok' : ''}" style="margin-top:9px;">${ex.map(it=>ckItemHTML(oid, 'extra', it)).join('')}</ul>${ckAddHTML(oid, 'extra', 'Incluir outro documento nesta lista')}`;
+  return `<ul class="doc-list ${ckOcultando(oid, 'oficial') ? 'ocultar-ok' : ''}" style="margin-top:9px;" data-oid="${oid}" data-qual="extra">${ex.map(it=>ckItemHTML(oid, 'extra', it)).join('')}</ul>${ckAddHTML(oid, 'extra', 'Incluir outro documento nesta lista')}`;
 }
 function ckMeuHTML(oid){
   if(!ckPode()) return '';
@@ -8096,7 +8096,7 @@ function ckMeuHTML(oid){
     <h4><span class="dot"></span><span id="meu-ck-titulo-${oid}">${esc(m.titulo || 'Meu checklist')}</span> <button type="button" class="doc-edit-link" onclick="ckTitulo(${oid})" title="Renomear este checklist">✎ nome</button></h4>
     ${itens.length ? `<div class="doc-progress-text"><span>${feitos} de ${itens.length} concluídos</span><span>${Math.round(feitos / itens.length * 100)}%</span></div><div class="doc-progress-bar"><div class="doc-progress-fill" style="width:${Math.round(feitos / itens.length * 100)}%;"></div></div>` : '<p class="ck-vazio">Seu checklist livre para este edital: tarefas, pendências, lembretes.</p>'}
     ${ckBarraHTML(oid, 'meu')}
-    <ul class="doc-list ${ckOcultando(oid, 'meu') ? 'ocultar-ok' : ''}">${itens.map(it=>ckItemHTML(oid, 'meu', it)).join('')}</ul>
+    <ul class="doc-list ${ckOcultando(oid, 'meu') ? 'ocultar-ok' : ''}" data-oid="${oid}" data-qual="meu">${itens.map(it=>ckItemHTML(oid, 'meu', it)).join('')}</ul>
     ${ckAddHTML(oid, 'meu', 'Novo item')}
   </div>`;
 }
@@ -8116,6 +8116,7 @@ async function ckAdicionar(ev, oid, qual){
   const novo = document.querySelector(qual === 'extra' ? '#doc-extras-' + oid + ' .ck-add input' : '#meu-checklist-' + oid + ' .ck-add input'); if(novo) novo.focus();
 }
 async function ckMarcar(oid, qual, id){
+  if(Date.now() - (window._ckArrastou || 0) < 500) return;   // soltou um item arrastado: não é um clique para marcar
   if(!(await ckGravar(oid, c=>{ const it = ckLista(c, qual).find(x=>x.id === id); if(it) it.done = !it.done; }))) return;
   ckRender(oid);
 }
@@ -8155,6 +8156,23 @@ function ckOrdenar(oid, docs){
   const peso = i => pos.has(_chaveDoc(docs[i])) ? pos.get(_chaveDoc(docs[i])) : 100000 + i;
   return idx.sort((a,b)=>peso(a) - peso(b));
 }
+// itens que a pessoa incluiu (extras e "meu checklist"): a ordem é a da própria lista
+function ckReordenarLista(c, qual, ids){
+  const l = ckLista(c, qual), m = new Map(l.map(x=>[x.id, x]));
+  const nova = ids.map(i=>m.get(i)).filter(Boolean); l.forEach(x=>{ if(!ids.includes(x.id)) nova.push(x); });
+  l.splice(0, l.length, ...nova);
+}
+async function ckMoverItem(oid, qual, id, dir){
+  let moveu = false;
+  const ok = await ckGravar(oid, c=>{
+    const l = ckLista(c, qual), k = l.findIndex(x=>x.id === id), j = k + dir;
+    if(k < 0 || j < 0 || j >= l.length) return;
+    const t = l[k]; l[k] = l[j]; l[j] = t; moveu = true;
+  });
+  if(!ok) return;
+  if(!moveu){ toast(dir < 0 ? 'Este item já é o primeiro' : 'Este item já é o último'); return; }
+  ckRender(oid);
+}
 function ckSubir(oid, i){ ckMover(oid, i, -1); }
 function ckDescer(oid, i){ ckMover(oid, i, 1); }
 async function ckOrdemOriginal(oid){
@@ -8187,6 +8205,7 @@ async function ckDragFinalizar(){
   const d = _drag; if(!d) return;
   const ativo = d.ativo, ul = d.ul; ckDragLimpar();
   if(!ativo) return;
+  window._ckArrastou = Date.now();
   await ckSalvarOrdemLista(ul);
 }
 /* Mover pelo menu ⋯ (alternativa ao arrastar): sobe ou desce o item uma posição */
@@ -8200,6 +8219,11 @@ async function ckMover(oid, i, dir){
   await ckSalvarOrdemLista(li.parentElement);
 }
 async function ckSalvarOrdemLista(ul){
+  if(ul.dataset && ul.dataset.qual){
+    const ids = [...ul.children].map(li=>li.dataset.ckId).filter(Boolean);
+    if(await ckGravar(+ul.dataset.oid, c=>{ ckReordenarLista(c, ul.dataset.qual, ids); })) toast('Ordem salva');
+    return;
+  }
   const m = ul.id.match(/^doc-list-(\d+)$/); const o = m && oportunidades.find(x=>x.id === +m[1]); if(!o) return;
   const docs = docsPreview(o.documentos);
   const ordem = [...ul.children].map(li=>{ const mm = li.id.match(/^doc-item-\d+-(\d+)$/); return mm && docs[+mm[1]] != null ? _chaveDoc(docs[+mm[1]]) : null; }).filter(Boolean);
@@ -8209,7 +8233,7 @@ async function ckSalvarOrdemLista(ul){
 }
 document.addEventListener('pointerdown', e=>{
   if(e.pointerType === 'mouse' && e.button !== 0) return;
-  const li = e.target.closest && e.target.closest('ul.doc-list[id^="doc-list-"] > li');
+  const li = e.target.closest && e.target.closest('ul.doc-list[id^="doc-list-"] > li, ul.doc-list[data-qual] > li');
   if(!li || typeof ckPode !== 'function' || !ckPode()) return;
   if(e.target.closest('button, a, input, label, select, textarea, summary, details, .doc-check')) return;
   ckDragLimpar();
