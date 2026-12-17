@@ -4357,14 +4357,14 @@ function renderCard(o){
   div.innerHTML = `
     <div class="op-card-top">
       <div style="flex:1; min-width:220px;">
-        <div class="op-meta">${o.edital} · ${o.orgao} — ${o.uf}</div>
+        <div class="op-meta">${o.edital} · ${o.orgao} — ${o.uf}${o.publicacao && o.publicacao !== 'Não informado' ? ` · Divulgado em ${esc(o.publicacao)}` : ''}</div>
         <div class="op-title">${o.objeto}</div>
         <div class="op-tags">
           ${profTagsResumo(o.profissoes,4)}
           <span class="tag${o.ehPregao ? ' tag-pregao' : ''}">${o.ehPregao ? '🏷 ' : ''}${o.tipo}</span>
           <span class="tag">${o.modalidade}</span>
           ${(o.aceitaContratacao||[]).map(p=>`<span class="tag">${p}</span>`).join('')}
-          ${o.publicacao && o.publicacao !== 'Não informado' ? `<span class="tag" title="Data de divulgação oficial do edital">Divulgado em: ${esc(o.publicacao)}</span>` : ''}${o.abertura ? `<span class="tag">Início: ${esc(o.abertura)}</span>` : ''}
+          ${o.abertura ? `<span class="tag">Início: ${esc(o.abertura)}</span>` : ''}
           <span class="tag">Prazo: ${o.prazo}</span>
         </div>
         ${cartaoValorHTML(o)}
@@ -17837,12 +17837,12 @@ function renderAprovarPreview(){
     <div class="op-card" style="cursor:default;">
       <div class="op-card-top">
         <div style="flex:1; min-width:220px;">
-          <div class="op-meta">${esc(o.edital)} · ${esc(o.orgao)} — ${esc(o.uf)}</div>
+          <div class="op-meta">${esc(o.edital)} · ${esc(o.orgao)} — ${esc(o.uf)}${o.publicacao && o.publicacao !== 'Não informado' ? ` · Divulgado em ${esc(o.publicacao)}` : ''}</div>
           <div class="op-title">${esc(o.objeto)}</div>
           <div class="op-tags">
             ${profTagsResumo(o.profissoes,4,true)}
             <span class="tag">${esc(o.tipo)}</span>
-            ${o.publicacao && o.publicacao !== 'Não informado' ? `<span class="tag" title="Data de divulgação oficial do edital">Divulgado em: ${esc(o.publicacao)}</span>` : ''}${o.abertura ? `<span class="tag">Início: ${esc(o.abertura)}</span>` : ''}
+            ${o.abertura ? `<span class="tag">Início: ${esc(o.abertura)}</span>` : ''}
             <span class="tag">Prazo: ${esc(o.prazo)}</span>
           </div>
         </div>
