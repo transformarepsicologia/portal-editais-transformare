@@ -472,6 +472,11 @@ select:focus, input:focus, textarea:focus{outline:1.5px solid var(--teal); borde
 }
 .op-card:hover{background:var(--bg-card-hover); border-color:var(--teal);}
 .op-card-top{display:flex; justify-content:space-between; gap:14px; flex-wrap:wrap; align-items:flex-start;}
+.op-orgao{font-family:var(--font-body); font-size:16px; font-weight:700; color:var(--teal); line-height:1.35; margin-bottom:3px;}
+html[data-theme="light"] .op-orgao{color:var(--teal-deep);}
+.op-meta{font-size:11.5px !important; opacity:.85;}
+.op-title.op-clamp{display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; margin-bottom:4px;}
+.op-mais{background:none; border:none; color:var(--gold,#d4a84b); font-size:12.5px; font-weight:600; cursor:pointer; padding:2px 0; margin:0 0 10px;}
 .op-meta{font-family:var(--font-mono); font-size:12px; font-weight:500; color:var(--teal); margin-bottom:8px; line-height:1.5;}
 html[data-theme="light"] .op-meta{color:var(--teal-deep);}
 .op-title{font-family:var(--font-body); font-size:14.5px; font-weight:400; color:var(--ink); margin:0 0 12px; line-height:1.6; max-width:80ch;}
@@ -4348,17 +4353,23 @@ function cartaoLinkOficialHTML(o){
   if(!u || o.ehPregao || !/^https?:\/\//i.test(u)) return '';
   return `<a class="wa-btn" style="text-decoration:none; margin-right:6px;" href="${esc(u)}" target="_blank" rel="noopener" onclick="event.stopPropagation(); registrarFunil('clique_link_oficial', { profissao: ${JSON.stringify((o.profissoes||[])[0]||'').replace(/"/g,'&quot;')}, uf: '${esc(o.uf||'')}' })">🔗 Link oficial</a>`;
 }
+function opAlternarObjeto(btn){
+  const t = btn.previousElementSibling; if(!t) return;
+  const aberto = t.classList.toggle('op-clamp') === false;
+  btn.textContent = aberto ? 'Recolher texto ▴' : 'Ver texto completo ▾';
+}
 function renderCard(o){
   const div = document.createElement('div');
   div.className = 'op-card' + (o.ehPregao ? ' pregao' : '');
-  div.onclick = (e) => { if(e.target.closest('.fav-btn') || e.target.closest('.compare-btn') || e.target.closest('.wa-btn') || e.target.closest('.btn-editar-adm')) return; openDetalhe(o.id); };
+  div.onclick = (e) => { if(e.target.closest('.fav-btn') || e.target.closest('.compare-btn') || e.target.closest('.wa-btn') || e.target.closest('.btn-editar-adm') || e.target.closest('.op-mais')) return; openDetalhe(o.id); };
   const isFav = favoritos.has(o.id);
   const isCmp = compareSet.has(o.id);
   div.innerHTML = `
     <div class="op-card-top">
       <div style="flex:1; min-width:220px;">
-        <div class="op-meta">${o.edital} · ${o.orgao} — ${o.uf}${o.publicacao && o.publicacao !== 'Não informado' ? ` · Divulgado em ${esc(o.publicacao)}` : ''}</div>
-        <div class="op-title">${o.objeto}</div>
+        <div class="op-orgao">${o.orgao} — ${o.uf}</div>
+        <div class="op-meta">${o.edital}${o.publicacao && o.publicacao !== 'Não informado' ? ` · Divulgado em ${esc(o.publicacao)}` : ''}</div>
+        <div class="op-title${(o.objeto||'').length>230?' op-clamp':''}">${o.objeto}</div>${(o.objeto||'').length>230?'<button type="button" class="op-mais" onclick="opAlternarObjeto(this)">Ver texto completo ▾</button>':''}
         <div class="op-tags">
           ${profTagsResumo(o.profissoes,4)}
           <span class="tag${o.ehPregao ? ' tag-pregao' : ''}">${o.ehPregao ? '🏷 ' : ''}${o.tipo}</span>
@@ -17837,7 +17848,8 @@ function renderAprovarPreview(){
     <div class="op-card" style="cursor:default;">
       <div class="op-card-top">
         <div style="flex:1; min-width:220px;">
-          <div class="op-meta">${esc(o.edital)} · ${esc(o.orgao)} — ${esc(o.uf)}${o.publicacao && o.publicacao !== 'Não informado' ? ` · Divulgado em ${esc(o.publicacao)}` : ''}</div>
+          <div class="op-orgao">${esc(o.orgao)} — ${esc(o.uf)}</div>
+          <div class="op-meta">${esc(o.edital)}${o.publicacao && o.publicacao !== 'Não informado' ? ` · Divulgado em ${esc(o.publicacao)}` : ''}</div>
           <div class="op-title">${esc(o.objeto)}</div>
           <div class="op-tags">
             ${profTagsResumo(o.profissoes,4,true)}
