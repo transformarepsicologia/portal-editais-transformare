@@ -22,7 +22,7 @@ jobs:
         run: |
           curl -fsS --retry 3 --max-time 60 \
             -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
-            "$SUPABASE_URL/rest/v1/editais?select=*&order=criado_em.desc" -o editais-novo.json
+            "$SUPABASE_URL/rest/v1/editais_publicos?select=*&order=criado_em.desc" -o editais-novo.json
           # só substitui se vier uma lista não vazia
           test "$(jq 'type=="array" and length>0' editais-novo.json)" = "true"
           jq -c '{data: .}' editais-novo.json > editais-corpo.json
