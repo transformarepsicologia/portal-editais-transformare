@@ -32,7 +32,7 @@
 <style>#abrindo-edital{display:none;} html.link-edital #abrindo-edital{display:flex; position:fixed; inset:0; z-index:9999; align-items:center; justify-content:center; flex-direction:column; gap:14px; background:var(--bg); color:var(--ink-muted); font:600 15px/1.4 system-ui,sans-serif;} #abrindo-edital i{width:26px; height:26px; border:3px solid rgba(127,127,127,.35); border-top-color:var(--teal,#2dd4bf); border-radius:50%; animation:abrindoGira .8s linear infinite;} @keyframes abrindoGira{to{transform:rotate(360deg);}}</style>
 <script>/* Link direto /?e=número (WhatsApp): a busca do edital começa AGORA, em paralelo ao carregamento da página */
 try{ var _qe = new URLSearchParams(location.search).get('e'); if(_qe && /^\d+$/.test(_qe)){ document.documentElement.classList.add('link-edital'); setTimeout(function(){ document.documentElement.classList.remove('link-edital'); }, 10000);
-  window.__eRapido = fetch('https://cjtcfpiohhnvtqfktbsv.supabase.co/rest/v1/editais?select=*&id=eq.' + _qe, { headers:{ apikey:'sb_publishable_nOfG7Stoy-0lO8CSeW-_EQ_QLvDoeGN' } }).then(function(r){ return r.ok ? r.json() : null; }).then(function(a){ return a && a[0] ? a[0] : null; }).catch(function(){ return null; }); } }catch(e){}</script>
+  if(!localStorage.getItem('sb-cjtcfpiohhnvtqfktbsv-auth-token')) window.__eRapido = fetch('https://cjtcfpiohhnvtqfktbsv.supabase.co/rest/v1/editais_publicos?select=*&id=eq.' + _qe, { headers:{ apikey:'sb_publishable_nOfG7Stoy-0lO8CSeW-_EQ_QLvDoeGN' } }).then(function(r){ return r.ok ? r.json() : null; }).then(function(a){ return a && a[0] ? a[0] : null; }).catch(function(){ return null; }); } }catch(e){}</script>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
@@ -3912,6 +3912,8 @@ function prazoCurtoDemais(o){
 }
 // Pendência marcada pela auditoria (Claude) só aparece na fila do admin e NÃO esconde o edital do cliente;
 // problema marcado pelo analista continua escondendo o edital até ser resolvido.
+// Edital tem nota da equipe (o valor só chega para Pro/ADM).
+const temSelo = o => o.indice != null || !!o.temIndice;
 const soPendenciaDeAuditoria = o => /^Claude \(auditoria/.test(o.problemaPor || '');
 // Edital com problema marcado fica fora do catálogo para todos (inclusive o ADM): ele aparece só no aviso de prioridade da aba Hoje e na aba Editais do ADM.
 const visivelAoCliente = o => (!o.problemaDescricao || soPendenciaDeAuditoria(o)) && (adminAuthed || !prazoCurtoDemais(o));
@@ -4375,7 +4377,7 @@ function renderCard(o){
         </div>
         <span class="badge ${badgeClass(situacaoExibida(o))}">${situacaoExibida(o)}</span>${prazoCurtoAvisoHTML(o)}${excluidoPncpAvisoHTML(o, false)}
         ${inscricaoProximaHTML(o)}
-        ${(o.indice != null && !ehPro()) ? travaProHTML('Índice Transformare', true) : scoreMini(o.indice, o.indiceLabel)}
+        ${(temSelo(o) && (!ehPro() || o.indice == null)) ? travaProHTML('Índice Transformare', true) : scoreMini(o.indice, o.indiceLabel)}
       </div>
     </div>
   `;
@@ -6625,7 +6627,7 @@ function applyFilters(){
     if(org && o.orgao !== org) return false;
     if(sit && situacaoExibida(o) !== sit) return false;
     if(filtroSomenteComIndice){
-      if(o.indice===null || o.indice===undefined) return false;
+      if(!temSelo(o)) return false;
       if(!indicadoresUsandoDemo && !o.origemSupabase) return false;
       if(!editalAtivo(o)) return false;
     }
@@ -6750,7 +6752,7 @@ function renderIndicators(){
   const todos = (usandoDemo ? oportunidades.filter(visivelAoCliente) : reais);
   const base = todos.filter(editalAtivo);
   const orgaos = new Set(base.map(o=>o.orgao)).size;
-  const comIndice = base.filter(o=>o.indice !== null && o.indice !== undefined).length;
+  const comIndice = base.filter(temSelo).length;
   const novas = base.filter(eNovaAberta).length;
   const abrem = todos.filter(eAbreEmBreve).length;
   // "Novas oportunidades" cede lugar a "órgãos e instituições" quando não há nenhuma
@@ -6861,9 +6863,9 @@ function openDetalhe(id){
   marcarVistoSino(id);
   const isFav = favoritos.has(id);
   const el = document.getElementById('detalhe-content');
-  const temIndice = o.indice !== null && o.indice !== undefined;
+  const temIndice = temSelo(o);
   const scoreSegs = temIndice ? Array.from({length:5}, (_,i)=>`<div class="seg ${i<Math.round(o.indice)?'on':''}"></div>`).join('') : '';
-  const scoreClass = !temIndice ? 'vazio' : (o.indice>=4 ? 'alta' : (o.indice>=3 ? 'media' : 'baixa'));
+  const scoreClass = !temIndice ? 'vazio' : o.indice == null ? '' : (o.indice>=4 ? 'alta' : (o.indice>=3 ? 'media' : 'baixa'));
   const checks = docChecks[id] || {};
   const remuneracaoResumo = remuneracaoFaixa(o)
     || remuneracaoGlobalResumo(o)
@@ -6924,7 +6926,7 @@ function openDetalhe(id){
         ${remuneracaoPainelHTML(o)}
 
         <div class="score-hero ${scoreClass}">
-          ${(temIndice && !ehPro()) ? `
+          ${(temIndice && (!ehPro() || o.indice == null)) ? `
           <div class="score-hero-body" style="flex:1;">
             <div class="label"><span class="selo-transformare"><svg class="selo-ico" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M12 2l8 3v6c0 5.2-3.4 9.5-8 11-4.6-1.5-8-5.8-8-11V5l8-3z"/></svg>Selo Transformare</span> — ${ICONE_CADEADO} nota de 1 a 5 disponível no Plano Pro</div>
             <div class="caption">Este edital já foi avaliado pela Transformare (retorno financeiro, critérios de entrada, aderência e complexidade documental). Assine o Plano Transformare Pro para ver a nota e os pontos de destaque do edital.</div>
@@ -9458,6 +9460,7 @@ async function carregarPerfilUsuario(authUser){
   renderQuickChips();
   anexarPregoes();
   reabrirDetalheRapido();
+  if(userProfile.plano === 'essencial') carregarEditaisSupabase();
 }
 
 // ---- Cadastro em 2 etapas (acesso → dados de contato) com CAPTCHA (Cloudflare Turnstile) ----
@@ -15936,7 +15939,7 @@ async function abrirEditalRapido(){
     if(box) box.innerHTML = '<p class="section-sub" style="padding:60px 0; text-align:center;">Abrindo o edital…</p>';
     nav('detalhe');
     let data = window.__eRapido ? await window.__eRapido : null;   // busca já iniciada no topo da página
-    if(!data){ const r = await _sb.from('editais').select('*').eq('id', Number(e)).maybeSingle(); data = r.data; }
+    if(!data){ const r = await _sb.from('editais_publicos').select('*').eq('id', Number(e)).maybeSingle(); data = r.data; }
     if(!data){ document.documentElement.classList.remove('link-edital'); nav('home'); return; }
     padConstruirVocab([data.edital, data.objeto, data.requisitos, data.pontos_positivos, data.pontos_atencao]);
     const o = mapEditalSupabase(data);
@@ -16505,6 +16508,7 @@ function mapEditalSupabase(row){
     criadoEmISO: row.criado_em || null,
     horaPublicacao: row.hora_publicacao || '',
     indice,
+    temIndice: indice != null || row.tem_indice === true,
     indiceLabel: indice==null ? null : (indice >= 4 ? 'Alta oportunidade' : indice >= 3 ? 'Oportunidade moderada' : 'Baixa oportunidade'),
     valorAtendimento: row.valor_atendimento || 'Não informado no edital',
     valorMensal: row.valor_mensal || 'Não informado no edital',
@@ -16727,7 +16731,7 @@ async function _carregarEditaisSupabase(){
   let data = null, error = null;
   if(_sb){
     ({ data, error } = await _sb
-      .from('editais')
+      .from('editais_publicos')
       .select('*')
       .order('criado_em', { ascending: false }));
   } else { error = true; }
