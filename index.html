@@ -455,7 +455,12 @@ html[data-theme="light"] .how-head .how-intro{color:var(--ink-muted);}
 .alerta-sec[open]>summary::after{transform:rotate(180deg);}
 .alerta-sec[open]>summary{margin-bottom:12px;}
 /* Filtros do catálogo com várias opções marcadas */
-.ms-wrap{position:relative;}
+.filter-field{min-width:0;}
+.ms-wrap{position:relative; min-width:0;}
+.ms-btn{min-width:0; overflow:hidden;}
+.ms-busca{position:sticky; top:0; z-index:1; width:100%; margin:0 0 6px; padding:8px 10px; font-size:13px; background:var(--bg-elevated); border:1px solid var(--border); border-radius:6px; color:var(--ink);}
+html:not([data-theme="light"]) .ms-busca{background:#0A1628; border-color:#2E5078;}
+.ms-vazio{padding:8px; font-size:12.5px; color:var(--ink-muted);}
 .ms-btn{width:100%; text-align:left; background:var(--bg-elevated); border:1px solid var(--border); color:var(--ink); border-radius:7px; padding:9px 11px; font-size:13.5px; font-family:var(--font-body); cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:6px;}
 .ms-btn span.ms-t{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;}
 .ms-btn.ms-on{border-color:var(--teal); color:var(--teal); font-weight:600;}
@@ -3442,9 +3447,20 @@ const MS_IDS = ['f-prof','f-mod','f-abr','f-pub','f-uf','f-sit'];
       btn.querySelector('.ms-t').textContent = n === 0 ? todas : (n <= 2 ? sel._sel.join(', ') : n + ' selecionados');
       btn.classList.toggle('ms-on', n > 0);
     };
+    let _t = null;
+    const fechar = ()=>{ panel.style.display = 'none'; clearTimeout(_t); };
+    const agendar = ()=>{ clearTimeout(_t); _t = setTimeout(fechar, 2000); };   // some sozinho após 2 s sem mexer
+    ['pointerdown','touchstart','touchmove','wheel','scroll','keydown','input','mousemove'].forEach(ev=>panel.addEventListener(ev, ()=>{ if(panel.style.display !== 'none') agendar(); }, {passive:true}));
+    const _n = t => String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
     const montar = ()=>{
       const ops = [...sel.options].filter(o=>o.value !== '').map(o=>({v:o.value || o.textContent, t:o.textContent}));
       panel.innerHTML = '';
+      let busca = null;
+      const labels = [];
+      if(ops.length > 8){
+        busca = document.createElement('input'); busca.type = 'search'; busca.className = 'ms-busca'; busca.placeholder = '🔍 Pesquisar…';
+        panel.appendChild(busca);
+      }
       ops.forEach(o=>{
         const l = document.createElement('label');
         const c = document.createElement('input'); c.type = 'checkbox'; c.checked = sel._sel.includes(o.v);
@@ -3453,17 +3469,25 @@ const MS_IDS = ['f-prof','f-mod','f-abr','f-pub','f-uf','f-sit'];
           rot(); sel.dispatchEvent(new Event('change'));
         };
         l.appendChild(c); l.appendChild(document.createTextNode(o.t)); panel.appendChild(l);
+        let extra = ''; try{ if(id === 'f-prof' && typeof profSinonimosTexto === 'function') extra = profSinonimosTexto(o.t) || ''; }catch(e){}
+        labels.push({l, txt: _n(o.t + ' ' + extra)});
       });
+      const vazio = document.createElement('div'); vazio.className = 'ms-vazio'; vazio.style.display = 'none'; vazio.textContent = 'Nada encontrado.'; panel.appendChild(vazio);
+      if(busca) busca.oninput = ()=>{
+        const q = _n(busca.value.trim()); let n = 0;
+        labels.forEach(x=>{ const ok = !q || x.txt.includes(q); x.l.style.display = ok ? '' : 'none'; if(ok) n++; });
+        vazio.style.display = n ? 'none' : '';
+      };
       const lim = document.createElement('button'); lim.type = 'button'; lim.className = 'ms-limpar'; lim.textContent = 'Limpar seleção';
-      lim.onclick = ()=>{ sel._sel = []; rot(); montar(); sel.dispatchEvent(new Event('change')); };
+      lim.onclick = ()=>{ sel._sel = []; rot(); montar(); sel.dispatchEvent(new Event('change')); agendar(); };
       panel.appendChild(lim);
     };
     const abrir = ()=>{
       document.querySelectorAll('.ms-panel').forEach(p=>{ if(p !== panel) p.style.display = 'none'; });
-      if(panel.style.display === 'none'){ montar(); panel.style.display = ''; } else panel.style.display = 'none';
+      if(panel.style.display === 'none'){ montar(); panel.style.display = ''; agendar(); } else fechar();
     };
     btn.onclick = abrir;
-    sel._msAbrir = ()=>{ montar(); panel.style.display = ''; };
+    sel._msAbrir = ()=>{ montar(); panel.style.display = ''; agendar(); };
     sel._msRefresh = ()=>{ rot(); if(panel.style.display !== 'none') montar(); };
     rot();
   });
