@@ -14620,9 +14620,12 @@ async function pregaoEditarSalvar(id){
 async function pregaoExcluir(id, voltar){
   const x = _pgAdminPregoes.find(y => y.id === id); if(!x) return;
   if(!confirm('Excluir este pregão de vez? A busca automática não vai trazê-lo de volta.\n\n' + (x.objeto||'').slice(0,120))) return;
-  const { error } = await _sb.from('pregoes_monitorados').delete().eq('id', id);
-  if(error){ toast('Não foi possível excluir.'); return; }
+  const { data: apagados, error } = await _sb.from('pregoes_monitorados').delete().eq('id', id).select('id');
+  if(error || !apagados || !apagados.length){ toast('Não foi possível excluir.'); return; }
   _pgAdminPregoes = _pgAdminPregoes.filter(y => y.id !== id);
+  // tira também do catálogo/lista que está na tela agora (as clientes deixam de ver ao abrir o site)
+  oportunidades = oportunidades.filter(o => !(o.ehPregao && o.pregao && o.pregao.id === id));
+  try{ applyFilters(); }catch(e){}
   toast('Pregão excluído.'); if(voltar){ try{ voltarDetalhe(); }catch(e){} } pregoesAdminRender();
 }
 async function pregaoNota(id){
