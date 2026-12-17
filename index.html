@@ -3704,6 +3704,8 @@ function iniciarCicloRadarHome(){
 const TIPOS = ["Credenciamento","Edital","Chamamento Público","Pregão","Contratação","Convênio","Processo seletivo"];
 const MODALIDADES = ["Presencial","Presencial (in company)","Itinerante","Presencial e online","Online","Home care"];
 // Valores antigos viram os novos (perfil salvo no navegador, favoritos, etc.).
+// "Presencial e online" não é uma opção própria nos filtros: o edital conta como Presencial e como Online.
+function modalidadesEfetivas(m){ return m === 'Presencial e online' ? ['Presencial','Online'] : [m]; }
 function normModalidade(m){ return ({'Híbrido':'Presencial e online','Presencial e Online':'Presencial e online'})[m] || m; }
 const ABRANGENCIAS = ["Nacional","Estadual","Regional","Municipal"];
 // "Para quem é" — que tipo de contratado o edital aceita (coluna aceita_contratacao no Supabase).
@@ -4471,7 +4473,7 @@ function renderCard(o){
         <div class="op-tags">
           ${profTagsResumo(o.profissoes,4)}
           <span class="tag${o.ehPregao ? ' tag-pregao' : ''}">${o.ehPregao ? '🏷 ' : ''}${o.tipo}</span>
-          <span class="tag">${o.modalidade}</span>
+          ${modalidadesEfetivas(o.modalidade).map(m=>`<span class="tag">${m}</span>`).join('')}
           ${(o.aceitaContratacao||[]).map(p=>`<span class="tag">${p}</span>`).join('')}
           ${o.abertura ? `<span class="tag">Início: ${esc(o.abertura)}</span>` : ''}
           <span class="tag">Prazo: ${o.prazo}</span>
@@ -6573,7 +6575,7 @@ function populateSelects(){
   reconstruirOpcoesSelect(ft, ordenarComPresentes(TIPOS, valoresPresentesEmOportunidades(o=>o.tipo)));
 
   const fm = document.getElementById('f-mod');
-  reconstruirOpcoesSelect(fm, ordenarComPresentes(MODALIDADES, valoresPresentesEmOportunidades(o=>o.modalidade)));
+  reconstruirOpcoesSelect(fm, ordenarComPresentes(MODALIDADES.filter(x=>x !== 'Presencial e online'), valoresPresentesEmOportunidades(o=>modalidadesEfetivas(o.modalidade))));
 
   const fa = document.getElementById('f-abr');
   reconstruirOpcoesSelect(fa, ordenarComPresentes(ABRANGENCIAS, valoresPresentesEmOportunidades(o=>o.abrangencia)));
@@ -6731,7 +6733,7 @@ function applyFilters(){
     if(prof.length && !prof.some(p=>o.profissoes.map(profNorm).includes(profNorm(p)))) return false;
     if(tipo && o.tipo !== tipo) return false;
     if(o.ehPregao) return false;   // pregões só aparecem em Minha conta, entre os aderentes
-    if(mod.length && !mod.includes(o.modalidade)) return false;
+    if(mod.length && !modalidadesEfetivas(o.modalidade).some(x=>mod.includes(x))) return false;
     if(abr.length && !abr.includes(o.abrangencia)) return false;
     if(pub.length && !pub.some(p=>(o.aceitaContratacao||[]).includes(p))) return false;
     if(uf.length && !uf.includes(o.uf)) return false;
