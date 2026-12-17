@@ -5965,7 +5965,7 @@ function motivoChecklistOculto(o){
       const soPresencial = mod.startsWith('Presencial') && mod !== 'Presencial e online';
       const minhas = String(u.cidade||'').split(/[,;\/]/).map(normTxt).filter(Boolean);
       const mesma = !!(o.cidade && minhas.includes(normTxt(o.cidade)));
-      if(soPresencial && o.cidade && !(o.uf === u.uf && (mesma || !minhas.length))) return `o edital é presencial em ${o.cidade}/${o.uf}, fora das cidades onde você atende`;
+      if(soPresencial && ((o.cidade && !(o.uf === u.uf && (mesma || !minhas.length))) || (!o.cidade && o.uf && o.uf !== u.uf && o.abrangencia !== 'Nacional'))) return `o edital é presencial em ${o.cidade ? o.cidade + '/' : ''}${o.uf}, fora das cidades onde você atende`;
     }
   }catch(e){}
   return '';
@@ -5973,7 +5973,7 @@ function motivoChecklistOculto(o){
 function mostrarChecklistForcado(id){ _docsForcados.add(id); openDetalhe(id); }
 function calcularAderencia(o, u){
   if(o && o.ehPregao) return calcularAderenciaPregao(o, u);
-  let pontos = 0, total = 0, naoAtende = false;
+  let pontos = 0, total = 0, naoAtende = false, foraDoAlcance = false;
   const motivos = [], det = [], faltamPerfil = [];
   const pede = (campo)=>{ if(!faltamPerfil.includes(campo)) faltamPerfil.push(campo); };
   const add = (rotulo, pts, max, nota)=>{ pontos += pts; total += max; det.push({rotulo, pts, max, nota: nota||''}); };
@@ -5994,10 +5994,13 @@ function calcularAderencia(o, u){
     const mesmaCidade = !!(o.cidade && minhasCidades.includes(normTxt(o.cidade)));
     const mod = String(o.modalidade||'');
     const soPresencial = mod.startsWith('Presencial') && mod !== 'Presencial e online';
-    if(soPresencial && o.cidade && !(o.uf === u.uf && (mesmaCidade || !minhasCidades.length))){
+    // Presencial em outro estado nunca é recomendado, mesmo quando o edital não informa a cidade (só vale se for nacional).
+    const presencialLonge = soPresencial && ((o.cidade && !(o.uf === u.uf && (mesmaCidade || !minhasCidades.length))) || (!o.cidade && o.uf && o.uf !== u.uf && o.abrangencia !== 'Nacional'));
+    if(presencialLonge){
       // Edital presencial fora das cidades de atendimento: não é aderente (nota limitada).
-      naoAtende = true; motivos.push(`⚠ presencial em ${o.cidade}/${o.uf}`);
-      add('Localização', 0, 25, `o edital é presencial em ${o.cidade}/${o.uf}, fora das cidades onde você atende`);
+      const _loc = (o.cidade ? o.cidade + '/' : '') + o.uf;
+      naoAtende = true; foraDoAlcance = true; motivos.push(`⚠ presencial em ${_loc}`);
+      add('Localização', 0, 25, `o edital é presencial em ${_loc}, fora das cidades onde você atende`);
     } else if(o.uf === u.uf){
       const outraCidadeMunicipal = minhasCidades.length && o.cidade && !mesmaCidade && o.abrangencia === 'Municipal';
       motivos.push(mesmaCidade ? `${o.cidade}/${o.uf}` : o.uf);
@@ -6137,7 +6140,7 @@ function calcularAderencia(o, u){
     d.pos = cheio && POS[d.rotulo] ? POS[d.rotulo](d) : '';
     d.aj = !cheio ? (AJ[d.rotulo] || lc(d.rotulo)) : '';
   });
-  return { pct, motivos, det, pontos, total, faltam: faltamPerfil, limitado: naoAtende };
+  return { pct, motivos, det, pontos, total, faltam: faltamPerfil, limitado: naoAtende, foraDoAlcance };
 }
 
 /* ================= MINHA CONTA ================= */
@@ -6245,13 +6248,15 @@ function renderMinhaConta(){
   const recomendadas = oportunidades.filter(o=>{
     if(!visivelAoCliente(o)) return false;
     if(situacaoExibida(o)==='Encerrado' || favoritos.has(o.id)) return false;
-    return alertaCombinaProfissao(o) && alertaCombinaUf(o);
+    if(!alertaCombinaProfissao(o) || !alertaCombinaUf(o)) return false;
+    try{ if(calcularAderencia(o, u).foraDoAlcance) return false; }catch(e){}   // presencial longe de onde a pessoa atende não é recomendado
+    return true;
   }).slice(0,4);
   const historico = oportunidades.filter(o=>docChecks[o.id] && Object.values(docChecks[o.id]).some(v=>v===true));
   const todasAderencias = oportunidades
     .filter(o=>situacaoExibida(o) !== 'Encerrado')
     .map(o=>({ o, ad: calcularAderencia(o, u) }))
-    .filter(x=>x.ad.pct !== null && x.ad.pct > 0)
+    .filter(x=>x.ad.pct !== null && x.ad.pct > 0 && !x.ad.foraDoAlcance)
     .sort((a,b)=>b.ad.pct - a.ad.pct || (b.o.indice||0) - (a.o.indice||0));
   const aderentes = todasAderencias.slice(0, 6);
   // Indicadores do topo: alta aderência (70%+), melhor % e quanto do perfil está preenchido.
@@ -9041,7 +9046,7 @@ function aderentesCalc(){
   const u = userProfile; if(!u) return [];
   return oportunidades.filter(o=>situacaoExibida(o) !== 'Encerrado')
     .map(o=>({ o, ad: calcularAderencia(o, u) }))
-    .filter(x=>x.ad.pct !== null && x.ad.pct > 0)
+    .filter(x=>x.ad.pct !== null && x.ad.pct > 0 && !x.ad.foraDoAlcance)
     .sort((a,b)=>b.ad.pct - a.ad.pct || (b.o.indice||0) - (a.o.indice||0));
 }
 function aderentesViewRender(){
@@ -13912,7 +13917,7 @@ let consAderMin = 70, consAderTodos = false;
 function consAderencias(c){
   const up = consPerfilParaAderencia(c);
   return oportunidades.filter(o=>!o.ehPregao && visivelAoCliente(o) && situacaoExibida(o) !== 'Encerrado')
-    .map(o=>({ o, ad: calcularAderencia(o, up) })).filter(x=>x.ad.pct !== null && x.ad.pct > 0)
+    .map(o=>({ o, ad: calcularAderencia(o, up) })).filter(x=>x.ad.pct !== null && x.ad.pct > 0 && !x.ad.foraDoAlcance)
     .sort((a,b)=>b.ad.pct - a.ad.pct || (b.o.indice||0) - (a.o.indice||0));
 }
 function consAderResumoHTML(c){
@@ -18247,7 +18252,7 @@ function usrCadastroHTML(r){
   let todos = [];
   if((u.profs||[]).length){
     todos = oportunidades.filter(o=>!o.ehPregao && situacaoExibida(o) !== 'Encerrado' && visCli(o))
-      .map(o=>({ o, ad: calcularAderencia(o, u) })).filter(x=>x.ad.pct !== null && x.ad.pct > 0)
+      .map(o=>({ o, ad: calcularAderencia(o, u) })).filter(x=>x.ad.pct !== null && x.ad.pct > 0 && !x.ad.foraDoAlcance)
       .sort((a,b)=>b.ad.pct - a.ad.pct || (b.o.indice||0) - (a.o.indice||0));
   }
   const altos = todos.filter(x=>x.ad.pct >= 70);
