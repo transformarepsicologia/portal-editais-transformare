@@ -454,6 +454,18 @@ html[data-theme="light"] .how-head .how-intro{color:var(--ink-muted);}
 .alerta-sec>summary::after{content:'▾'; transition:transform .2s; color:var(--ink-muted);}
 .alerta-sec[open]>summary::after{transform:rotate(180deg);}
 .alerta-sec[open]>summary{margin-bottom:12px;}
+/* Filtros do catálogo com várias opções marcadas */
+.ms-wrap{position:relative;}
+.ms-btn{width:100%; text-align:left; background:var(--bg-elevated); border:1px solid var(--border); color:var(--ink); border-radius:7px; padding:9px 11px; font-size:13.5px; font-family:var(--font-body); cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:6px;}
+.ms-btn span.ms-t{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:1;}
+.ms-btn.ms-on{border-color:var(--teal); color:var(--teal); font-weight:600;}
+.ms-panel{position:absolute; left:0; right:0; top:calc(100% + 4px); z-index:50; min-width:200px; max-height:280px; overflow-y:auto; background:var(--bg-elevated); border:1px solid var(--teal); border-radius:8px; box-shadow:0 8px 24px rgba(0,0,0,.35); padding:6px;}
+.ms-panel label{display:flex !important; align-items:center; gap:8px; padding:7px 8px; margin:0 !important; font-size:13px !important; font-weight:500 !important; color:var(--ink) !important; border-radius:6px; cursor:pointer;}
+.ms-panel label:hover{background:rgba(45,212,191,.12);}
+.ms-panel input[type=checkbox]{width:auto; margin:0; accent-color:var(--teal);}
+.ms-limpar{display:block; width:100%; margin-top:4px; padding:7px; background:none; border:1px dashed var(--border); border-radius:6px; color:var(--ink-muted); font-size:12.5px; cursor:pointer;}
+html:not([data-theme="light"]) .ms-btn, html:not([data-theme="light"]) .ms-panel{background:#0F2036; border-color:#2E5078;}
+html:not([data-theme="light"]) .ms-panel{border-color:var(--teal);}
 .filter-row{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px;}
 .filter-field label{font-size:12px; font-weight:600; color:var(--ink-muted); display:block; margin-bottom:6px; font-family:var(--font-body);}
 select, .search-box input, input[type=text], input[type=email], input[type=tel], input[type=password], input[type=number], textarea{
@@ -3398,6 +3410,68 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
      encontrando window.supabase pronto, como antes. -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script>
+
+/* ===== Filtros com várias opções (Profissão, Modalidade, Abrangência, Para quem é, UF, Situação) ===== */
+const MS_IDS = ['f-prof','f-mod','f-abr','f-pub','f-uf','f-sit'];
+(function(){
+  const proto = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+  MS_IDS.forEach(id=>{
+    const sel = document.getElementById(id); if(!sel) return;
+    sel._sel = [];
+    const todas = sel.options[0] ? sel.options[0].textContent : 'Todas';
+    Object.defineProperty(sel, 'value', {
+      configurable:true,
+      get(){ return this._sel.join(', '); },
+      set(v){
+        v = String(v == null ? '' : v);
+        const existe = v && [...this.options].some(o=>o.value === v || o.textContent === v);
+        this._sel = existe ? [v] : [];
+        this._msRefresh && this._msRefresh();
+      }
+    });
+    sel.style.display = 'none';
+    const wrap = document.createElement('div'); wrap.className = 'ms-wrap';
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'ms-btn';
+    btn.innerHTML = '<span class="ms-t"></span><span>▾</span>';
+    const panel = document.createElement('div'); panel.className = 'ms-panel'; panel.style.display = 'none';
+    wrap.appendChild(btn); wrap.appendChild(panel);
+    sel.insertAdjacentElement('afterend', wrap);
+    sel._msWrap = wrap;
+    const rot = ()=>{
+      const n = sel._sel.length;
+      btn.querySelector('.ms-t').textContent = n === 0 ? todas : (n <= 2 ? sel._sel.join(', ') : n + ' selecionados');
+      btn.classList.toggle('ms-on', n > 0);
+    };
+    const montar = ()=>{
+      const ops = [...sel.options].filter(o=>o.value !== '').map(o=>({v:o.value || o.textContent, t:o.textContent}));
+      panel.innerHTML = '';
+      ops.forEach(o=>{
+        const l = document.createElement('label');
+        const c = document.createElement('input'); c.type = 'checkbox'; c.checked = sel._sel.includes(o.v);
+        c.onchange = ()=>{
+          sel._sel = c.checked ? [...sel._sel, o.v] : sel._sel.filter(x=>x !== o.v);
+          rot(); sel.dispatchEvent(new Event('change'));
+        };
+        l.appendChild(c); l.appendChild(document.createTextNode(o.t)); panel.appendChild(l);
+      });
+      const lim = document.createElement('button'); lim.type = 'button'; lim.className = 'ms-limpar'; lim.textContent = 'Limpar seleção';
+      lim.onclick = ()=>{ sel._sel = []; rot(); montar(); sel.dispatchEvent(new Event('change')); };
+      panel.appendChild(lim);
+    };
+    const abrir = ()=>{
+      document.querySelectorAll('.ms-panel').forEach(p=>{ if(p !== panel) p.style.display = 'none'; });
+      if(panel.style.display === 'none'){ montar(); panel.style.display = ''; } else panel.style.display = 'none';
+    };
+    btn.onclick = abrir;
+    sel._msAbrir = ()=>{ montar(); panel.style.display = ''; };
+    sel._msRefresh = ()=>{ rot(); if(panel.style.display !== 'none') montar(); };
+    rot();
+  });
+  document.addEventListener('click', e=>{
+    if(e.target.closest('.ms-wrap')) return;
+    document.querySelectorAll('.ms-panel').forEach(p=>p.style.display = 'none');
+  });
+})();
 /* ================= STORAGE HELPERS ================= */
 /* Persistência via localStorage do navegador — só sobrevive no mesmo
    navegador/dispositivo. Não é um banco de dados real; se localStorage
@@ -6404,10 +6478,11 @@ function ordenarComPresentes(ordemCanonica, presentes){
   return [...ordenado, ...extras];
 }
 function reconstruirOpcoesSelect(select, opcoes){
-  const atual = select.value;
+  const atual = select.value, atualArr = select._sel ? [...select._sel] : null;
   select.querySelectorAll('option:not([value=""])').forEach(o=>o.remove());
   opcoes.forEach(v=>select.insertAdjacentHTML('beforeend', `<option>${esc(v)}</option>`));
-  if(opcoes.includes(atual)) select.value = atual;
+  if(atualArr){ select._sel = atualArr.filter(v=>opcoes.includes(v)); select._msRefresh && select._msRefresh(); }
+  else if(opcoes.includes(atual)) select.value = atual;
 }
 function refreshProfFilterSelect(){
   const fp = document.getElementById('f-prof');
@@ -6491,7 +6566,8 @@ function populateSelects(){
   const ufsPresentes = valoresPresentesEmOportunidades(o=>o.uf);
   const ufsOrdenadas = UFS.filter(u=>ufsPresentes.has(u.sigla));
   fu.insertAdjacentHTML('beforeend', ufsOrdenadas.map(u=>`<option value="${u.sigla}">${u.sigla} — ${u.nome}</option>`).join(''));
-  if(ufsPresentes.has(ufAtual)) fu.value = ufAtual;
+  if(fu._sel){ fu._sel = fu._sel.filter(u=>ufsPresentes.has(u)); fu._msRefresh && fu._msRefresh(); }
+  else if(ufsPresentes.has(ufAtual)) fu.value = ufAtual;
 
   // O UF do cadastro/alertas é sobre onde a PESSOA está, não sobre quais
   // editais existem — continua com a lista completa de estados.
@@ -6616,27 +6692,27 @@ function applyFilters(){
     }
   }
   const busca = _normBusca(document.getElementById('ed-search').value.trim());
-  const prof = document.getElementById('f-prof').value;
+  const prof = document.getElementById('f-prof')._sel;
   const tipo = document.getElementById('f-tipo').value;
-  const mod = document.getElementById('f-mod').value;
-  const abr = document.getElementById('f-abr').value;
-  const pub = document.getElementById('f-pub').value;
-  const uf = document.getElementById('f-uf').value;
+  const mod = document.getElementById('f-mod')._sel;
+  const abr = document.getElementById('f-abr')._sel;
+  const pub = document.getElementById('f-pub')._sel;
+  const uf = document.getElementById('f-uf')._sel;
   const org = document.getElementById('f-org').value;
-  const sit = document.getElementById('f-sit').value;
+  const sit = document.getElementById('f-sit')._sel;
   const sort = document.getElementById('f-sort').value;
 
   let filtradas = oportunidades.filter(o=>{
     if(!visivelAoCliente(o)) return false;
-    if(prof && !o.profissoes.map(profNorm).includes(profNorm(prof))) return false;
+    if(prof.length && !prof.some(p=>o.profissoes.map(profNorm).includes(profNorm(p)))) return false;
     if(tipo && o.tipo !== tipo) return false;
     if(o.ehPregao) return false;   // pregões só aparecem em Minha conta, entre os aderentes
-    if(mod && o.modalidade !== mod) return false;
-    if(abr && o.abrangencia !== abr) return false;
-    if(pub && !(o.aceitaContratacao||[]).includes(pub)) return false;
-    if(uf && o.uf !== uf) return false;
+    if(mod.length && !mod.includes(o.modalidade)) return false;
+    if(abr.length && !abr.includes(o.abrangencia)) return false;
+    if(pub.length && !pub.some(p=>(o.aceitaContratacao||[]).includes(p))) return false;
+    if(uf.length && !uf.includes(o.uf)) return false;
     if(org && o.orgao !== org) return false;
-    if(sit && situacaoExibida(o) !== sit) return false;
+    if(sit.length && !sit.includes(situacaoExibida(o))) return false;
     if(filtroSomenteComIndice){
       if(!temSelo(o)) return false;
       if(!indicadoresUsandoDemo && !o.origemSupabase) return false;
@@ -6822,7 +6898,8 @@ function irParaEditaisComFiltro(filtro){
     setTimeout(()=>{
       const el = document.getElementById(idSelect);
       if(!el) return;
-      el.scrollIntoView({behavior:'smooth', block:'center'});
+      (el._msWrap||el).scrollIntoView({behavior:'smooth', block:'center'});
+      if(el._msAbrir){ el._msAbrir(); return; }
       if(typeof el.showPicker === 'function'){ try{ el.showPicker(); return; }catch(e){ /* cai pro focus abaixo */ } }
       el.focus();
     }, 350);
