@@ -3475,7 +3475,7 @@ const MS_IDS = ['f-prof','f-mod','f-abr','f-pub','f-uf','f-sit'];
       const vazio = document.createElement('div'); vazio.className = 'ms-vazio'; vazio.style.display = 'none'; vazio.textContent = 'Nada encontrado.'; panel.appendChild(vazio);
       if(busca) busca.oninput = ()=>{
         const q = _n(busca.value.trim()); let n = 0;
-        labels.forEach(x=>{ const ok = !q || x.txt.includes(q); x.l.style.display = ok ? '' : 'none'; if(ok) n++; });
+        labels.forEach(x=>{ const ok = !q || x.txt.includes(q); if(ok) x.l.style.removeProperty('display'); else x.l.style.setProperty('display','none','important'); if(ok) n++; });
         vazio.style.display = n ? 'none' : '';
       };
       const lim = document.createElement('button'); lim.type = 'button'; lim.className = 'ms-limpar'; lim.textContent = 'Limpar seleção';
