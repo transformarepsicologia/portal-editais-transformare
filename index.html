@@ -617,6 +617,7 @@ html[data-theme="light"] .op-meta{color:var(--teal-deep);}
 .doc-check.checked{background:var(--teal); border-color:var(--teal); color:var(--bg); font-size:11px;}
 .doc-list li.checked-text{}   /* item marcado: só a caixa muda, o texto não é riscado */
 .doc-list li{border:1px solid var(--teal); background:rgba(47,217,196,.05); border-radius:10px; padding:9px 11px;}   /* borda verde em cada item, como em Minhas certidões */
+.doc-list li.doc-sem{border-color:var(--amber,#e6b043); background:rgba(230,176,67,.07);}   /* sem arquivo anexado: borda amarela */
 .doc-list li.doc-venc{border-color:var(--coral,#e8665a); background:rgba(232,102,90,.08);}
 .doc-list li.doc-venc .doc-txt{color:var(--coral,#e8665a);}
 .doc-list li.doc-na{border-color:var(--border); background:transparent;}
@@ -7131,7 +7132,7 @@ function openDetalhe(id){
           ${ckBarraHTML(o.id, 'oficial')}
           <ul class="doc-list ${ckOcultando(o.id, 'oficial') ? 'ocultar-ok' : ''}" id="doc-list-${o.id}">
             ${ckOrdenar(o.id, docsVisiveis).map(i=>{ const d = docsVisiveis[i]; if(ckRemovido(o.id, d)) return ''; const ef = docEstadoEf(o, d, checks[i]); return `
-              <li class="${ef==='na'?'doc-na':(ef?'checked-text':'')}${docAuto(o, d) === false ? ' doc-venc' : ''}" id="doc-item-${o.id}-${i}">${docItemInner(o, d, i, ef)}${_sairam.has(d) ? '<div style="font-size:12px; color:var(--amber); margin-top:4px;">⚠ Este item saiu da lista atualizada do edital. Ao atualizar o seu checklist, ele é retirado.</div>' : ''}</li>`; }).join('')}
+              <li class="${ef==='na'?'doc-na':(ef?'checked-text':'')}${docClasseAnexo(o, d, ef)}" id="doc-item-${o.id}-${i}">${docItemInner(o, d, i, ef)}${_sairam.has(d) ? '<div style="font-size:12px; color:var(--amber); margin-top:4px;">⚠ Este item saiu da lista atualizada do edital. Ao atualizar o seu checklist, ele é retirado.</div>' : ''}</li>`; }).join('')}
           </ul>
           <div id="doc-extras-${o.id}">${ckExtrasHTML(o.id)}</div>
           ${o.documentosPadrao ? `<p style="font-size:12px; color:var(--ink-dim); margin-top:8px; line-height:1.5;">Lista padrão: este edital ainda não teve os documentos detalhados pela Transformare. Confira a lista oficial no edital.</p>` : ''}
@@ -8317,7 +8318,7 @@ function ckItemHTML(oid, qual, it){
   const iv = 'x:' + qual + ':' + it.id;
   let ferr = '';
   try{ ferr = o ? linkEmitirDocHTML(it.t, o, iv) : ''; }catch(e){ ferr = ''; }
-  return `<li class="${it.done ? 'checked-text' : ''}" data-ck-id="${it.id}" onclick="ckMarcar(${oid},'${qual}','${it.id}')"><span class="doc-check ${it.done ? 'checked' : ''}">${it.done ? '✓' : ''}</span><span class="doc-txt">${esc(it.t)}</span><span class="doc-acoes"><span class="doc-link-box" id="doc-link-${oid}-x${it.id}">${ferr}</span></span></li>`;
+  return `<li class="${it.done ? 'checked-text' : ''}${o ? docClasseAnexo(o, it.t, it.done) : ''}" data-ck-id="${it.id}" onclick="ckMarcar(${oid},'${qual}','${it.id}')"><span class="doc-check ${it.done ? 'checked' : ''}">${it.done ? '✓' : ''}</span><span class="doc-txt">${esc(it.t)}</span><span class="doc-acoes"><span class="doc-link-box" id="doc-link-${oid}-x${it.id}">${ferr}</span></span></li>`;
 }
 function ckExtrasHTML(oid){
   if(!ckPode()) return '';
@@ -8600,6 +8601,17 @@ function docAuto(o, texto){
   if(iso){ const hoje = new Date(); const h = hoje.getFullYear() + '-' + String(hoje.getMonth() + 1).padStart(2, '0') + '-' + String(hoje.getDate()).padStart(2, '0'); if(iso < h) return false; }
   return true;
 }
+/* Item sem arquivo anexado (só para quem está logado): ganha borda amarela. Vencido (vermelho) tem prioridade. */
+function docSemAnexo(o, texto){
+  if(!userProfile || !o || texto == null) return false;
+  const chave = chaveCertidaoDoItem(texto, o) || certChaveLivre(texto);
+  return !certArqInfo(chave);
+}
+function docClasseAnexo(o, texto, estado){
+  if(estado === 'na') return '';
+  if(docAuto(o, texto) === false) return ' doc-venc';
+  return docSemAnexo(o, texto) ? ' doc-sem' : '';
+}
 function docEstadoEf(o, texto, bruto){
   if(bruto === 'na') return bruto;
   const a = docAuto(o, texto);
@@ -8613,7 +8625,7 @@ function docRefresh(oid, idx){
   const estado = o ? docEstadoEf(o, d0, (docChecks[oid] || {})[idx]) : (docChecks[oid] || {})[idx];
   if(o && item){
     const d = d0;
-    item.className = (estado==='na' ? 'doc-na' : (estado===true ? 'checked-text' : '')) + (docAuto(o, d) === false ? ' doc-venc' : '');
+    item.className = (estado==='na' ? 'doc-na' : (estado===true ? 'checked-text' : '')) + docClasseAnexo(o, d, estado);
     item.innerHTML = docItemInner(o, d, idx, estado);
   }
   const progressEl = document.getElementById(`doc-progress-${oid}`);
