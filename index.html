@@ -1563,6 +1563,14 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
 </head>
 <body>
 <div id="abrindo-edital"><i></i><span>Abrindo o edital…</span></div>
+<div id="radar-cookie-banner" role="dialog" aria-label="Aviso de cookies" style="display:none; position:fixed; left:12px; right:12px; bottom:12px; z-index:9999; max-width:560px; margin:0 auto; background:var(--bg-card, #14233a); color:var(--ink, #fff); border:1px solid var(--border-soft, rgba(255,255,255,.18)); border-radius:12px; padding:14px 16px; box-shadow:0 8px 30px rgba(0,0,0,.35); flex-direction:column; gap:10px; font-size:13px; line-height:1.45;">
+  <div>Usamos cookies de medição (Google Analytics) para entender como o Radar é usado e melhorar o site. Não coletamos seu nome nem quais editais você favorita. Veja a <a href="#privacidade" onclick="event.preventDefault(); nav('privacidade')" style="color:inherit; text-decoration:underline;">Política de Privacidade</a>.</div>
+  <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
+    <button type="button" onclick="radarCookiesEscolher(false)" style="padding:8px 14px; border-radius:8px; border:1px solid var(--border-soft, rgba(255,255,255,.3)); background:transparent; color:inherit; cursor:pointer; font:inherit;">Recusar</button>
+    <button type="button" onclick="radarCookiesEscolher(true)" style="padding:8px 14px; border-radius:8px; border:none; background:#C9A227; color:#111; font-weight:700; cursor:pointer; font:inherit; font-weight:700;">Aceitar</button>
+  </div>
+</div>
+<script>radarCookiesIniciar();</script>
 
 <header class="topbar">
   <div class="topbar-inner">
@@ -19064,13 +19072,6 @@ function radarGira(){
 document.addEventListener("click",function(e){var c=e.target.closest&&e.target.closest(sel);
 document.querySelectorAll(".is-on").forEach(function(x){if(x!==c)x.classList.remove("is-on")});
 if(c)c.classList.toggle("is-on");});})();</script>
-<div id="radar-cookie-banner" role="dialog" aria-label="Aviso de cookies" style="display:none; position:fixed; left:12px; right:12px; bottom:12px; z-index:9999; max-width:560px; margin:0 auto; background:var(--bg-card, #14233a); color:var(--ink, #fff); border:1px solid var(--border-soft, rgba(255,255,255,.18)); border-radius:12px; padding:14px 16px; box-shadow:0 8px 30px rgba(0,0,0,.35); flex-direction:column; gap:10px; font-size:13px; line-height:1.45;">
-  <div>Usamos cookies de medição (Google Analytics) para entender como o Radar é usado e melhorar o site. Não coletamos seu nome nem quais editais você favorita. Veja a <a href="#privacidade" onclick="event.preventDefault(); nav('privacidade')" style="color:inherit; text-decoration:underline;">Política de Privacidade</a>.</div>
-  <div style="display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap;">
-    <button type="button" onclick="radarCookiesEscolher(false)" style="padding:8px 14px; border-radius:8px; border:1px solid var(--border-soft, rgba(255,255,255,.3)); background:transparent; color:inherit; cursor:pointer; font:inherit;">Recusar</button>
-    <button type="button" onclick="radarCookiesEscolher(true)" style="padding:8px 14px; border-radius:8px; border:none; background:#C9A227; color:#111; font-weight:700; cursor:pointer; font:inherit; font-weight:700;">Aceitar</button>
-  </div>
-</div>
-<script>radarCookiesIniciar();</script>
+
 </body>
 </html>
