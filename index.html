@@ -5469,7 +5469,7 @@ function certArqAtualizarTela(chave){
   const el = document.getElementById('cert-arq-' + chave); if(el) el.innerHTML = certArqHTML(chave);
   certCkAtualizar(chave);
   {   // refaz a linha do item para o menu ⋯ (ver, trocar, remover, adicionar link) acompanhar o anexo
-    document.querySelectorAll('.cert-ck[data-chave="' + chave + '"]').forEach(e=>{ const li = e.closest('[id^="doc-item-"]'); const m = li && li.id.match(/^doc-item-(\d+)-(\d+)$/); if(m) docRefresh(+m[1], +m[2]); else { const lc = e.closest('li[data-ck-id]'); const ul = lc && lc.closest('ul[data-oid]'); if(ul) ckRender(+ul.dataset.oid); } });
+    document.querySelectorAll('.cert-ck[data-chave="' + chave + '"]').forEach(e=>{ const li = e.closest('[id^="doc-item-"]'); const m = li && li.id.match(/^doc-item-(\d+)-(\d+)$/); if(m) docRefresh(+m[1], +m[2]); else { const lc = e.closest('li[data-ck-id]'); const ul = lc && lc.closest('ul'); const oid2 = ul && (ul.dataset.oid || ((ul.id || '').match(/^doc-list-(\d+)$/) || [])[1]); if(oid2) ckRender(+oid2); } });
   }
 }
 /* Senha alfanumérica: mínimo 8 caracteres, com letras e números. Contas antigas são cobradas ao anexar documentos. */
@@ -5863,7 +5863,7 @@ async function salvarCertidao(chave, valor){
   if(valor){ const cp = document.getElementById('cert-' + chave); const dd = cp && cp.parentElement && cp.parentElement.querySelector('.cert-dias'); if(dd) dd.remove(); }
   certRefazerCadastro();   // reordena a lista pelo vencimento
   certCkAtualizar(chave);
-  document.querySelectorAll('.cert-ck[data-chave="' + chave + '"]').forEach(e=>{ const li = e.closest('[id^="doc-item-"]'); const m = li && li.id.match(/^doc-item-(\d+)-(\d+)$/); if(m) docRefresh(+m[1], +m[2]); else { const lc = e.closest('li[data-ck-id]'); const ul = lc && lc.closest('ul[data-oid]'); if(ul) ckRender(+ul.dataset.oid); } });
+  document.querySelectorAll('.cert-ck[data-chave="' + chave + '"]').forEach(e=>{ const li = e.closest('[id^="doc-item-"]'); const m = li && li.id.match(/^doc-item-(\d+)-(\d+)$/); if(m) docRefresh(+m[1], +m[2]); else { const lc = e.closest('li[data-ck-id]'); const ul = lc && lc.closest('ul'); const oid2 = ul && (ul.dataset.oid || ((ul.id || '').match(/^doc-list-(\d+)$/) || [])[1]); if(oid2) ckRender(+oid2); } });
   toast('Data salva.');
 }
 async function verificarCnpj(pre){
@@ -7131,8 +7131,7 @@ function openDetalhe(id){
           <div id="doc-progress-${o.id}">${docProgressHTML(o.id, docsVisiveis, checks)}</div>
           ${ckBarraHTML(o.id, 'oficial')}
           <ul class="doc-list ${ckOcultando(o.id, 'oficial') ? 'ocultar-ok' : ''}" id="doc-list-${o.id}">
-            ${ckOrdenar(o.id, docsVisiveis).map(i=>{ const d = docsVisiveis[i]; if(ckRemovido(o.id, d)) return ''; const ef = docEstadoEf(o, d, checks[i]); return `
-              <li class="${ef==='na'?'doc-na':(ef?'checked-text':'')}${docClasseAnexo(o, d, ef)}" id="doc-item-${o.id}-${i}">${docItemInner(o, d, i, ef)}${_sairam.has(d) ? '<div style="font-size:12px; color:var(--amber); margin-top:4px;">⚠ Este item saiu da lista atualizada do edital. Ao atualizar o seu checklist, ele é retirado.</div>' : ''}</li>`; }).join('')}
+            ${ckOficialItensHTML(o)}
           </ul>
           <div id="doc-extras-${o.id}">${ckExtrasHTML(o.id)}</div>
           ${o.documentosPadrao ? `<p style="font-size:12px; color:var(--ink-dim); margin-top:8px; line-height:1.5;">Lista padrão: este edital ainda não teve os documentos detalhados pela Transformare. Confira a lista oficial no edital.</p>` : ''}
@@ -7706,7 +7705,7 @@ function linkEmitirDocHTML(texto, o, i){
     if(!temArq) itens += btp('Cadastrar ou alterar o link deste documento só para você', 'pessoalLink', '🔗 Adicionar link');   // com o documento anexado, link para emitir não faz sentido
     itens += btp('Renomear este item só para você', 'docMenuRenomear', '✎ Renomear');
     if(virt){
-      const mv = (d, t, r) => ` <button type="button" class="doc-edit-link" title="${t}" onclick="event.stopPropagation(); ckMoverItem(${o.id}, '${vp[1]}', '${vp[2]}', ${d})">${r}</button>`;
+      const mv = (d, t, r) => ` <button type="button" class="doc-edit-link" title="${t}" onclick="event.stopPropagation(); ${vp[1] === 'extra' ? 'ckMoverExtra' : 'ckMoverItem'}(${o.id}, '${vp[1]}', '${vp[2]}', ${d})">${r}</button>`;
       itens += mv(-1, 'Subir este item uma posição', '⬆ Subir') + mv(1, 'Descer este item uma posição', '⬇ Descer');
       itens += ` <button type="button" class="doc-edit-link" title="Apagar este item da sua lista" onclick="event.stopPropagation(); if(confirm('Excluir este item da sua lista?')) ckRemover(${o.id}, '${vp[1]}', '${vp[2]}')">🗑 Excluir</button>`;
     } else {
@@ -8320,10 +8319,23 @@ function ckItemHTML(oid, qual, it){
   try{ ferr = o ? linkEmitirDocHTML(it.t, o, iv) : ''; }catch(e){ ferr = ''; }
   return `<li class="${it.done ? 'checked-text' : ''}${o ? docClasseAnexo(o, it.t, it.done) : ''}" data-ck-id="${it.id}" onclick="ckMarcar(${oid},'${qual}','${it.id}')"><span class="doc-check ${it.done ? 'checked' : ''}">${it.done ? '✓' : ''}</span><span class="doc-txt">${esc(it.t)}</span><span class="doc-acoes"><span class="doc-link-box" id="doc-link-${oid}-x${it.id}">${ferr}</span></span></li>`;
 }
+/* Itens do edital + itens que a pessoa incluiu, na mesma lista e na mesma ordem (os incluídos entram no fim até serem movidos) */
+function ckOficialItensHTML(o){
+  const docs = docsPreview(o.documentos), checks = docChecks[o.id] || {}, sairam = ckSairamSet(o);
+  const todos = [];
+  ckOrdenar(o.id, docs).forEach(i=>{
+    const d = docs[i]; if(ckRemovido(o.id, d)) return;
+    const ef = docEstadoEf(o, d, checks[i]);
+    todos.push({ k: _chaveDoc(d), html: `
+              <li class="${ef==='na'?'doc-na':(ef?'checked-text':'')}${docClasseAnexo(o, d, ef)}" id="doc-item-${o.id}-${i}">${docItemInner(o, d, i, ef)}${sairam.has(d) ? '<div style="font-size:12px; color:var(--amber); margin-top:4px;">⚠ Este item saiu da lista atualizada do edital. Ao atualizar o seu checklist, ele é retirado.</div>' : ''}</li>` });
+  });
+  if(ckPode()) (ckDe(o.id).extras || []).forEach(it=>todos.push({ k: 'x:' + it.id, html: ckItemHTML(o.id, 'extra', it) }));
+  const pos = new Map(ckOrdemSalva(o.id).map((k,n)=>[k,n]));
+  return todos.map((x,n)=>({ x, p: pos.has(x.k) ? pos.get(x.k) : 100000 + n })).sort((a,b)=>a.p - b.p).map(t=>t.x.html).join('');
+}
 function ckExtrasHTML(oid){
   if(!ckPode()) return '';
-  const ex = ckDe(oid).extras || [];
-  return `<ul class="doc-list ${ckOcultando(oid, 'oficial') ? 'ocultar-ok' : ''}" style="margin-top:9px;" data-oid="${oid}" data-qual="extra">${ex.map(it=>ckItemHTML(oid, 'extra', it)).join('')}</ul>${ckAddHTML(oid, 'extra', 'Incluir outro documento nesta lista')}`;
+  return `<div style="margin-top:9px;"></div>${ckAddHTML(oid, 'extra', 'Incluir outro documento nesta lista')}`;
 }
 function ckMeuHTML(oid){
   if(!ckPode()) return '';
@@ -8340,6 +8352,7 @@ function ckMeuHTML(oid){
 }
 function ckRender(oid){
   const o = oportunidades.find(x=>x.id===oid); if(!o) return;
+  const lo = document.getElementById('doc-list-' + oid); if(lo) lo.innerHTML = ckOficialItensHTML(o);
   const ex = document.getElementById('doc-extras-' + oid); if(ex) ex.innerHTML = ckExtrasHTML(oid);
   const meu = document.getElementById('meu-checklist-' + oid); if(meu) meu.innerHTML = ckMeuHTML(oid);
   const pr = document.getElementById('doc-progress-' + oid); if(pr) pr.innerHTML = docProgressHTML(oid, docsPreview(o.documentos), docChecks[oid] || {});
@@ -8399,6 +8412,16 @@ function ckReordenarLista(c, qual, ids){
   const l = ckLista(c, qual), m = new Map(l.map(x=>[x.id, x]));
   const nova = ids.map(i=>m.get(i)).filter(Boolean); l.forEach(x=>{ if(!ids.includes(x.id)) nova.push(x); });
   l.splice(0, l.length, ...nova);
+}
+async function ckMoverExtra(oid, qual, id, dir){
+  const ul = document.getElementById('doc-list-' + oid); if(!ul) return;
+  const li = [...ul.children].find(x=>x.dataset.ckId === id); if(!li) return;
+  const alvo = dir < 0 ? li.previousElementSibling : li.nextElementSibling;
+  if(!alvo){ toast(dir < 0 ? 'Este item já é o primeiro' : 'Este item já é o último'); return; }
+  if(dir < 0) ul.insertBefore(li, alvo); else ul.insertBefore(alvo, li);
+  li.querySelector('details.doc-menu')?.removeAttribute('open');
+  li.scrollIntoView({ block:'nearest', behavior:'smooth' });
+  await ckSalvarOrdemLista(ul);
 }
 async function ckMoverItem(oid, qual, id, dir){
   let moveu = false;
@@ -8464,9 +8487,9 @@ async function ckSalvarOrdemLista(ul){
   }
   const m = ul.id.match(/^doc-list-(\d+)$/); const o = m && oportunidades.find(x=>x.id === +m[1]); if(!o) return;
   const docs = docsPreview(o.documentos);
-  const ordem = [...ul.children].map(li=>{ const mm = li.id.match(/^doc-item-\d+-(\d+)$/); return mm && docs[+mm[1]] != null ? _chaveDoc(docs[+mm[1]]) : null; }).filter(Boolean);
+  const ordem = [...ul.children].map(li=>{ if(li.dataset.ckId) return 'x:' + li.dataset.ckId; const mm = li.id.match(/^doc-item-\d+-(\d+)$/); return mm && docs[+mm[1]] != null ? _chaveDoc(docs[+mm[1]]) : null; }).filter(Boolean);
   const igual = JSON.stringify(ordem) === JSON.stringify(ckOrdenar(o.id, docs).map(i=>_chaveDoc(docs[i])).filter(k=>ordem.includes(k)));
-  if(igual) return;
+  if(igual && !ordem.some(k=>k.indexOf('x:') === 0)) return;
   if(await ckGravar(o.id, c=>{ c.ordem = ordem; })) toast('Ordem salva');
 }
 document.addEventListener('pointerdown', e=>{
