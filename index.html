@@ -4242,8 +4242,7 @@ async function desvincularCertDoItem(oid, i){
   toast('Documento desvinculado deste item. O arquivo continua no seu cadastro.');
 }
 function irAoCadastroDoc(oid, i){
-  const o = oportunidades.find(x=>x.id === oid); if(!o) return;
-  const texto = docsPreview(o.documentos)[i];
+  const { o, texto } = _textoItem(oid, i); if(!o) return;
   irAoCadastro(oid, texto != null ? chaveCertidaoDoItem(texto, o) : null);
 }
 function voltarDoPerfil(){
@@ -5469,7 +5468,7 @@ function certArqAtualizarTela(chave){
   const el = document.getElementById('cert-arq-' + chave); if(el) el.innerHTML = certArqHTML(chave);
   certCkAtualizar(chave);
   {   // refaz a linha do item para o menu ⋯ (ver, trocar, remover, adicionar link) acompanhar o anexo
-    document.querySelectorAll('.cert-ck[data-chave="' + chave + '"]').forEach(e=>{ const li = e.closest('[id^="doc-item-"]'); const m = li && li.id.match(/^doc-item-(\d+)-(\d+)$/); if(m) docRefresh(+m[1], +m[2]); });
+    document.querySelectorAll('.cert-ck[data-chave="' + chave + '"]').forEach(e=>{ const li = e.closest('[id^="doc-item-"]'); const m = li && li.id.match(/^doc-item-(\d+)-(\d+)$/); if(m) docRefresh(+m[1], +m[2]); else { const lc = e.closest('li[data-ck-id]'); const ul = lc && lc.closest('ul[data-oid]'); if(ul) ckRender(+ul.dataset.oid); } });
   }
 }
 /* Senha alfanumérica: mínimo 8 caracteres, com letras e números. Contas antigas são cobradas ao anexar documentos. */
@@ -5863,7 +5862,7 @@ async function salvarCertidao(chave, valor){
   if(valor){ const cp = document.getElementById('cert-' + chave); const dd = cp && cp.parentElement && cp.parentElement.querySelector('.cert-dias'); if(dd) dd.remove(); }
   certRefazerCadastro();   // reordena a lista pelo vencimento
   certCkAtualizar(chave);
-  document.querySelectorAll('.cert-ck[data-chave="' + chave + '"]').forEach(e=>{ const li = e.closest('[id^="doc-item-"]'); const m = li && li.id.match(/^doc-item-(\d+)-(\d+)$/); if(m) docRefresh(+m[1], +m[2]); });
+  document.querySelectorAll('.cert-ck[data-chave="' + chave + '"]').forEach(e=>{ const li = e.closest('[id^="doc-item-"]'); const m = li && li.id.match(/^doc-item-(\d+)-(\d+)$/); if(m) docRefresh(+m[1], +m[2]); else { const lc = e.closest('li[data-ck-id]'); const ul = lc && lc.closest('ul[data-oid]'); if(ul) ckRender(+ul.dataset.oid); } });
   toast('Data salva.');
 }
 async function verificarCnpj(pre){
@@ -7658,13 +7657,13 @@ async function enviarRelatoDoc(){
   toast('Obrigado! A Transformare vai conferir e corrigir.');
 }
 function docMenuRenomear(oid, i){
-  const o = oportunidades.find(x=>x.id===oid); const t = o ? docsPreview(o.documentos)[i] : '';
+  const t = _textoItem(oid, i).texto || '';
   if(!confirm('Renomear este item só para você?\n\n"' + (t || '') + '"')) return;
   pessoalNome(oid, i);
 }
 function _chaveDoc(texto){ return String(texto||'').normalize('NFC').replace(/\s+/g,' ').trim().toLowerCase(); }
 function linkEmitirDocHTML(texto, o, i){
-  const adm = (o && o.origemSupabase && typeof adminAuthed !== 'undefined' && adminAuthed);
+  const adm = (o && o.origemSupabase && typeof adminAuthed !== 'undefined' && adminAuthed && typeof i !== 'string');
   if(!ehPro()) return '';
   const ov = o && o.linksDocs ? o.linksDocs[_chaveDoc(texto)] : undefined;
   let url = null;
@@ -7673,7 +7672,8 @@ function linkEmitirDocHTML(texto, o, i){
   else if(ov === '') url = null;                       // admin removeu o link neste edital
   else if(ov) url = ov;                           // link definido para este edital
   else { const l = portalDoDocumento(texto); url = l ? l.url : null; }
-  const bt = (cls, titulo, fn, rotulo) => ` <button type="button" class="doc-edit-link" title="${titulo}" onclick="event.stopPropagation(); ${fn}(${o.id}, ${i})">${rotulo}</button>`;
+  const virt = (typeof i === 'string'); const iJs = virt ? "'" + i + "'" : i; const vp = virt ? i.split(':') : [];
+  const bt = (cls, titulo, fn, rotulo) => ` <button type="button" class="doc-edit-link" title="${titulo}" onclick="event.stopPropagation(); ${fn}(${o.id}, ${iJs})">${rotulo}</button>`;
   // ferramentas do administrador: ficam no menu ⋯ (vale para todos os usuários deste edital)
   const ferrAdm = adm ? '<div class="doc-menu-sep">Administrador · vale para todos</div>'
                      + bt('', 'Editar o texto deste item do checklist', 'editarItemChecklist', '✎ Editar item')
@@ -7684,7 +7684,7 @@ function linkEmitirDocHTML(texto, o, i){
   const anexada = userProfile ? certAnexadaHTML(texto, o) : '';
   // botões pessoais do cliente: renomear, link próprio e botão de anexo (só valem para a conta dele)
   const pes = docPessoal(o, texto), chaveAnexo = chaveCertidaoDoItem(texto, o);
-  const btp = (titulo, fn, rotulo) => ` <button type="button" class="doc-edit-link" title="${titulo}" onclick="event.stopPropagation(); ${fn}(${o.id}, ${i})">${rotulo}</button>`;
+  const btp = (titulo, fn, rotulo) => ` <button type="button" class="doc-edit-link" title="${titulo}" onclick="event.stopPropagation(); ${fn}(${o.id}, ${iJs})">${rotulo}</button>`;
   let meus = '';
   if(userProfile || adm){
     // menu ⋯, nesta ordem: anexar, adicionar link, renomear, excluir (renomear e excluir pedem confirmação; excluir já confirma dentro de ckRemoverOficial) e, por fim, não se aplica
@@ -7704,13 +7704,19 @@ function linkEmitirDocHTML(texto, o, i){
     if(!temArq) itens += `<a class="doc-edit-link" style="display:block; text-decoration:none;" href="${esc(googleDoDocumentoURL(texto))}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">🔍 Pesquisar no Google</a>`;
     if(!temArq) itens += btp('Cadastrar ou alterar o link deste documento só para você', 'pessoalLink', '🔗 Adicionar link');   // com o documento anexado, link para emitir não faz sentido
     itens += btp('Renomear este item só para você', 'docMenuRenomear', '✎ Renomear');
+    if(virt){
+      const mv = (d, t, r) => ` <button type="button" class="doc-edit-link" title="${t}" onclick="event.stopPropagation(); ckMoverItem(${o.id}, '${vp[1]}', '${vp[2]}', ${d})">${r}</button>`;
+      itens += mv(-1, 'Subir este item uma posição', '⬆ Subir') + mv(1, 'Descer este item uma posição', '⬇ Descer');
+      itens += ` <button type="button" class="doc-edit-link" title="Apagar este item da sua lista" onclick="event.stopPropagation(); if(confirm('Excluir este item da sua lista?')) ckRemover(${o.id}, '${vp[1]}', '${vp[2]}')">🗑 Excluir</button>`;
+    } else {
     itens += btp('Dividir este item em dois, só na sua lista', 'dividirItemPessoal', '✂ Dividir em dois');
     itens += btp('Subir este item uma posição', 'ckSubir', '⬆ Subir') + btp('Descer este item uma posição', 'ckDescer', '⬇ Descer');
     itens += btp('Tirar este item da sua lista (dá para restaurar)', 'ckRemoverOficial', '🗑 Excluir');
     itens += btp('Este documento não se aplica a mim', 'docNaoSeAplica', '🚫 Não se aplica');
+    }
     itens += btp('Escolher um documento já salvo no seu cadastro para este item, sem enviar de novo', 'abrirMinhasCertidoes', '📄 Puxar do meu cadastro');
     itens += btp('Abrir o seu cadastro e voltar para este edital', 'irAoCadastroDoc', '📁 Ir ao meu cadastro');
-    itens += btp('Avisar a Transformare que há um problema neste item ou no link', 'abrirRelatoDoc', '⚠ Relatar problema');
+    if(!virt) itens += btp('Avisar a Transformare que há um problema neste item ou no link', 'abrirRelatoDoc', '⚠ Relatar problema');
     }
     itens += ferrAdm;
     meus += ` <details class="doc-menu" onclick="event.stopPropagation()"><summary title="Mais opções deste item">⋯ <span class="doc-menu-dica">clique aqui</span></summary><div class="doc-menu-lista">${itens}</div></details>`;
@@ -8307,7 +8313,11 @@ function ckAddHTML(oid, qual, ph){
   return `<form class="ck-add" onsubmit="ckAdicionar(event,${oid},'${qual}')"><input type="text" maxlength="160" placeholder="${ph}" aria-label="${ph}"><button type="submit" class="doc-edit-link">+ Adicionar</button></form>`;
 }
 function ckItemHTML(oid, qual, it){
-  return `<li class="${it.done ? 'checked-text' : ''}" data-ck-id="${it.id}" onclick="ckMarcar(${oid},'${qual}','${it.id}')"><span class="doc-check ${it.done ? 'checked' : ''}">${it.done ? '✓' : ''}</span><span class="doc-txt">${esc(it.t)}</span><button type="button" class="doc-na-btn" onclick="event.stopPropagation();ckMoverItem(${oid},'${qual}','${it.id}',-1)" title="Subir este item" aria-label="Subir">▲</button><button type="button" class="doc-na-btn" onclick="event.stopPropagation();ckMoverItem(${oid},'${qual}','${it.id}',1)" title="Descer este item" aria-label="Descer">▼</button><button type="button" class="doc-na-btn" onclick="event.stopPropagation();ckRemover(${oid},'${qual}','${it.id}')" title="Excluir este item">excluir</button></li>`;
+  const o = oportunidades.find(x=>x.id===oid);
+  const iv = 'x:' + qual + ':' + it.id;
+  let ferr = '';
+  try{ ferr = o ? linkEmitirDocHTML(it.t, o, iv) : ''; }catch(e){ ferr = ''; }
+  return `<li class="${it.done ? 'checked-text' : ''}" data-ck-id="${it.id}" onclick="ckMarcar(${oid},'${qual}','${it.id}')"><span class="doc-check ${it.done ? 'checked' : ''}">${it.done ? '✓' : ''}</span><span class="doc-txt">${esc(it.t)}</span><span class="doc-acoes"><span class="doc-link-box" id="doc-link-${oid}-x${it.id}">${ferr}</span></span></li>`;
 }
 function ckExtrasHTML(oid){
   if(!ckPode()) return '';
@@ -8495,9 +8505,31 @@ async function gravarPessoal(oppId, texto, patch){
   if(error){ toast('Não foi possível salvar agora.'); return false; }
   userProfile.documentosRaw = doc; return true;
 }
-function _textoItem(oppId, i){ const o = oportunidades.find(x=>x.id===oppId); return o ? { o, texto: docsPreview(o.documentos)[i] } : { o:null, texto:null }; }
+// Itens que a pessoa criou (extras e "meu checklist") usam um índice de texto: 'x:extra:<id>' ou 'x:meu:<id>'.
+function _itemCriado(oid, i){
+  if(typeof i !== 'string' || i.indexOf('x:') !== 0) return null;
+  const [, qual, id] = i.split(':'); const c = ckDe(oid);
+  const lista = qual === 'extra' ? (c.extras || []) : ((c.meu || {}).itens || []);
+  return { qual, id, it: lista.find(x=>x.id === id) || null };
+}
+function _textoItem(oppId, i){
+  const o = oportunidades.find(x=>x.id===oppId); if(!o) return { o:null, texto:null };
+  const ic = _itemCriado(oppId, i);
+  if(ic) return { o, texto: ic.it ? ic.it.t : null };
+  return { o, texto: docsPreview(o.documentos)[i] };
+}
 async function pessoalNome(oppId, i){
   const { o, texto } = _textoItem(oppId, i); if(!o || texto == null) return;
+  const ic = _itemCriado(oppId, i);
+  if(ic){
+    const r0 = prompt('Novo nome para este item:', texto); if(r0 === null) return;
+    const v0 = r0.replace(/\s+/g,' ').trim().slice(0, 160); if(!v0 || v0 === texto) return;
+    // leva junto o que já estava ligado ao nome antigo (link, anexo)
+    const antigo = docPessoal(o, texto);
+    if(!(await ckGravar(oppId, c=>{ const l = ic.qual === 'extra' ? (c.extras || []) : ((c.meu || {}).itens || []); const x = l.find(y=>y.id === ic.id); if(x) x.t = v0; }))) return;
+    if(Object.keys(antigo).length){ await gravarPessoal(oppId, v0, antigo); await gravarPessoal(oppId, texto, { nome:'', url:'', anexo:false, certChave:null }); }
+    ckRender(oppId); return;
+  }
   const atual = docPessoal(o, texto).nome || texto;
   const r = prompt('Como você quer chamar este item? (só aparece para você; deixe vazio para voltar ao nome original)', atual);
   if(r === null) return;
@@ -8574,6 +8606,7 @@ function docEstadoEf(o, texto, bruto){
   return a === null ? bruto : a;
 }
 function docRefresh(oid, idx){
+  if(typeof idx === 'string'){ ckRender(oid); return; }   // item criado pela pessoa: refaz as listas dela
   const o = oportunidades.find(x=>x.id===oid);
   const item = document.getElementById(`doc-item-${oid}-${idx}`);
   const d0 = o ? docsPreview(o.documentos)[idx] : null;
