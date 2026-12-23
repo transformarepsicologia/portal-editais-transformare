@@ -9366,6 +9366,20 @@ function andDatasResumo(id){
   }
   return partes.join(' · ');
 }
+// dias até o prazo de resposta do órgão (negativo = já passou); null se não preenchido
+function andDiasResposta(id){
+  const d = _andDatas[String(id)]; if(!d || !d.p) return null;
+  const h = new Date(); h.setHours(0,0,0,0);
+  return Math.round((new Date(d.p + 'T00:00:00') - h) / 86400000);
+}
+function andCorResposta(id){ const n = andDiasResposta(id); return n === null ? 'var(--ink-muted)' : n < 0 ? 'var(--coral,#e8665a)' : n <= 7 ? 'var(--amber)' : 'var(--ink-muted)'; }
+// editais em que o prazo de resposta passou ou termina em até 7 dias (só os que ainda estão em andamento)
+function andRespostasProximas(){
+  try{
+    return Object.keys(_andDatas).filter(k=>{ const e = _andEst[k]; return _andDatas[k].p && e && e !== 'arq' && e !== 'cred'; })
+      .map(k=>({ o: oportunidades.find(x=>String(x.id) === k), n: andDiasResposta(k) })).filter(x=>x.o && x.n !== null && x.n <= 7).sort((a,b)=>a.n - b.n);
+  }catch(e){ return []; }
+}
 function andDatasHTML(o){
   if(!userProfile || !layoutOp()) return '';
   if(_andUser !== userProfile.id && !andDatasHTML._carregando){   // primeira vez nesta sessão: busca as datas salvas e redesenha o bloco
@@ -9377,7 +9391,7 @@ function andDatasHTML(o){
   return `<div id="and-datas-${o.id}" style="margin:0 0 12px; padding:10px 12px; border:1px solid var(--border-soft); border-radius:10px;">
     <div style="font-size:13px; font-weight:700; margin-bottom:8px;">Meu pedido de credenciamento <span style="font-weight:400; color:var(--ink-dim);">(opcional)</span></div>
     <div style="display:flex; gap:10px; flex-wrap:wrap;">${campo('s', 'Data em que enviei o pedido', d.s)}${campo('p', 'Prazo para o órgão responder', d.p)}</div>
-    ${r ? `<div style="margin-top:8px; font-size:12.5px; color:var(--amber);">${esc(r)}</div>` : ''}
+    ${r ? `<div style="margin-top:8px; font-size:12.5px; font-weight:600; color:${andCorResposta(o.id)};">${esc(r)}</div>` : ''}
   </div>`;
 }
 async function andSalvarData(id, campo, valor){
@@ -9396,6 +9410,7 @@ async function andSalvarData(id, campo, valor){
   const box = document.getElementById('and-datas-' + id); const o = oportunidades.find(x=>x.id === id);
   if(box && o){ const t = document.createElement('div'); t.innerHTML = andDatasHTML(o); if(t.firstElementChild) box.replaceWith(t.firstElementChild); }
   try{ detalheInteresseRender(); }catch(e){}
+  try{ renderBell(); }catch(e){}
 }
 async function andRemover(id){
   const uid = userProfile && userProfile.id; if(!uid) return;
@@ -9467,7 +9482,7 @@ async function andRender(){
       <div style="font-size:12.5px; color:var(--ink-muted); margin-top:2px;">${esc(String(o.objeto || o.edital || '').slice(0, 110))}</div>
       ${barra}
       ${aviso ? `<div style="margin-top:8px; font-size:12px; padding:5px 8px; border-radius:7px; background:rgba(245,169,62,0.12); color:var(--amber);">⚠ ${esc(aviso)}</div>` : ''}
-      ${andDatasResumo(o.id) ? `<div style="margin-top:8px; font-size:12.5px; color:var(--ink-muted);">📨 ${esc(andDatasResumo(o.id))}</div>` : ''}
+      ${andDatasResumo(o.id) ? `<div style="margin-top:8px; font-size:12.5px; color:${andCorResposta(o.id)};">📨 ${esc(andDatasResumo(o.id))}</div>` : ''}
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:10px;" onclick="event.stopPropagation()">
         <span style="font-size:13px; font-weight:600; ${andDiasPara(o) !== null && andDiasPara(o) <= 7 ? 'color:var(--amber);' : ''}">${esc(andPrazoTexto(o))}</span>
         <select style="width:auto; font-size:12px;" onchange="andMover(${o.id}, this.value)"><option value="">Mover para…</option>${AND_ETAPAS.filter(s=>s.k !== e).map(s=>`<option value="${s.k}">${s.n}</option>`).join('')}<option value="__rm">Remover do quadro</option></select>
@@ -9567,21 +9582,29 @@ function alertasAtalhoTexto(){
 }
 function renderBell(){
   try{ opTabsRender(); const ao = document.getElementById('atalho-op-txt'); if(ao) ao.innerHTML = opAtalhoTexto(); }catch(e){}
+  if(userProfile && layoutOp() && _andUser !== userProfile.id && !renderBell._and){ renderBell._and = true; andCarregar().then(()=>{ renderBell._and = false; renderBell(); }).catch(()=>{ renderBell._and = false; }); }
+  const resp = andRespostasProximas();
   const items = matchedAlertItems();
   const novos = items.filter(o=>!sinoVistos.has(o.id));
   const atalho = document.getElementById('atalho-alertas-txt'); if(atalho) atalho.innerHTML = alertasAtalhoTexto();
   const badge = document.getElementById('bell-badge');
   const list = document.getElementById('bell-list');
   if(!badge || !list) return;
-  if(novos.length>0){ badge.style.display='flex'; badge.textContent = novos.length; }
+  if(novos.length + resp.length > 0){ badge.style.display='flex'; badge.textContent = novos.length + resp.length; }
   else{ badge.style.display='none'; }
+  const respHTML = resp.slice(0, 4).map(({o, n})=>`
+    <div class="bell-item" onclick="openDetalhe(${o.id});">
+      <div class="t">📨 Resposta do órgão ${n < 0 ? 'atrasada há ' + (-n) + (n === -1 ? ' dia' : ' dias') : n === 0 ? 'é hoje' : n === 1 ? 'em 1 dia' : 'em ' + n + ' dias'}</div>
+      <div class="m" style="color:${n < 0 ? 'var(--coral,#e8665a)' : 'var(--amber)'};">${esc(o.orgao || '')}${o.uf ? ' — ' + esc(o.uf) : ''} · prazo ${_dataBR(_andDatas[String(o.id)].p)}</div>
+    </div>`).join('');
 
-  if(items.length===0){
+  if(items.length===0 && !resp.length){
     list.innerHTML = `<div style="font-size:12.5px; color:var(--ink-dim);">Configure seus alertas para receber novidades aqui.</div>`;
     return;
   }
   const ordenados = [...novos, ...items.filter(o=>sinoVistos.has(o.id))];
-  list.innerHTML = (novos.length ? `<div style="text-align:right; margin-bottom:6px;"><button class="btn-ghost" style="padding:3px 9px; font-size:11px;" onclick="marcarTodosVistosSino(event)">Marcar todos como lidos</button></div>` : '')
+  if(items.length===0){ list.innerHTML = respHTML; return; }
+  list.innerHTML = respHTML + (novos.length ? `<div style="text-align:right; margin-bottom:6px;"><button class="btn-ghost" style="padding:3px 9px; font-size:11px;" onclick="marcarTodosVistosSino(event)">Marcar todos como lidos</button></div>` : '')
     + ordenados.slice(0,6).map(o=>`
     <div class="bell-item" style="${sinoVistos.has(o.id)?'opacity:.55;':''}" onclick="openDetalhe(${o.id});">
       <div class="t">${o.objeto}</div>
