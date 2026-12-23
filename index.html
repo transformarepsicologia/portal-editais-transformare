@@ -5611,6 +5611,14 @@ function docsAnexadosDoEdital(o){
   }
   return ord;
 }
+// Itens do checklist que ficam de fora do ZIP/e-mail por não terem arquivo anexado (itens "não se aplica" não contam)
+function docsSemArquivoDoEdital(o){
+  const nomes = [], docs = docsPreview(o.documentos), checks = docChecks[o.id] || {};
+  const tem = t=>{ const ch = chaveCertidaoDoItem(t, o) || (userProfile ? certChaveLivre(t) : null), a = ch && certArqInfo(ch); return !!(a && a.path); };
+  docs.forEach((d, i)=>{ if(ckRemovido(o.id, d) || checks[i] === 'na') return; if(!tem(d)) nomes.push(d); });
+  if(userProfile){ const c = ckDe(o.id); [...(c.extras || []), ...((c.meu || {}).itens || [])].forEach(it=>{ if(!tem(it.t)) nomes.push(it.t); }); }
+  return nomes;
+}
 // Repetido = o mesmo arquivo guardado ligado a mais de um item, ou arquivos com o mesmo nome e o mesmo tamanho.
 // (a descrição do item do checklist não conta: itens diferentes podem pedir documentos diferentes)
 function arquivosRepetidos(arqs){
@@ -5762,7 +5770,7 @@ async function baixarDocsEdital(oid){
   const rotuloBtn = btn ? btn.textContent : '';
   if(btn){ btn.disabled = true; btn.textContent = 'Preparando…'; }
   const pasta = _nomeArquivoSeguro((o.orgao ? o.orgao + ' - ' : '') + (o.edital || 'edital'), 90) || 'Edital';
-  const usados = new Set(), pronto = [], cache = new Map(); let falhas = 0, proximo = 0;
+  const usados = new Set(), pronto = [], cache = new Map(); let falhas = 0, proximo = 0; const falhouNomes = [];
   const nomeUnico = (base, ext)=>{ let nm = base + '.' + ext, k = 2; while(usados.has(nm.toLowerCase())){ nm = base + ' (' + (k++) + ').' + ext; } usados.add(nm.toLowerCase()); return nm; };
   const nomes = arqs.map((a, i)=>nomeUnico(String(i + 1).padStart(2, '0') + ' - ' + (_nomeArquivoSeguro(a.texto, 70) || 'Documento'), a.ext));
   const trabalhar = async ()=>{
@@ -5777,7 +5785,7 @@ async function baixarDocsEdital(oid){
           return new Uint8Array(await resp.arrayBuffer());
         })());
         pronto.push({ i, nome: pasta + '/' + nomes[i], dados: await cache.get(a.path) });
-      }catch(e){ falhas++; }
+      }catch(e){ falhas++; falhouNomes.push(a.texto); }
     }
   };
   try{
@@ -5789,6 +5797,10 @@ async function baixarDocsEdital(oid){
     link.href = url; link.download = pasta + '.zip'; document.body.appendChild(link); link.click(); link.remove();
     setTimeout(()=>URL.revokeObjectURL(url), 60000);
     toast(falhas ? pronto.length + ' documento(s) baixado(s); ' + falhas + ' não puderam ser baixados. Tente de novo.' : 'Pronto! Baixamos ' + pronto.length + (pronto.length === 1 ? ' documento' : ' documentos') + ' na pasta "' + pasta + '" (arquivo ZIP).');
+    const _sem = docsSemArquivoDoEdital(o), _lim = t=>'• ' + String(t).replace(/\s+/g, ' ').trim().slice(0, 90);
+    if(_sem.length || falhouNomes.length){
+      setTimeout(()=>alert((falhouNomes.length ? 'Não foi possível baixar estes arquivos (tente de novo):\n' + falhouNomes.map(_lim).join('\n') + '\n\n' : '') + (_sem.length ? 'Estes itens do checklist não têm arquivo anexado e ficaram de fora:\n' + _sem.map(_lim).join('\n') : '')), 400);
+    }
   }catch(e){
     toast('Não foi possível montar o arquivo agora. Tente de novo.');
   }finally{
