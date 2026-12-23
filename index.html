@@ -9395,15 +9395,16 @@ function andRespostasProximas(){
       .map(k=>({ o: oportunidades.find(x=>String(x.id) === k), n: andDiasResposta(k) })).filter(x=>x.o && x.n !== null && x.n <= 7).sort((a,b)=>a.n - b.n);
   }catch(e){ return []; }
 }
-function andDatasHTML(o){
+function andDatasHTML(o, etapa){
   if(!userProfile || !layoutOp()) return '';
   const d = _andDatas[String(o.id)] || {}, r = andDatasResumo(o.id);
-  const campo = (k, rotulo, v) => `<label style="display:flex; flex-direction:column; gap:3px; font-size:12.5px; color:var(--ink-muted); flex:1 1 150px;">${rotulo}<input type="date" value="${esc(v || '')}" onchange="andSalvarData(${o.id}, '${k}', this.value)" style="font-size:13px; padding:6px 8px;"></label>`;
-  return `<div id="and-datas-${o.id}" style="margin-top:10px; padding:9px 11px; border:1px solid var(--border-soft); border-radius:10px;" onclick="event.stopPropagation()">
-    <div style="font-size:12.5px; font-weight:700; margin-bottom:7px;">Meu pedido de credenciamento <span style="font-weight:400; color:var(--ink-dim);">(opcional)</span></div>
-    <div style="display:flex; gap:10px; flex-wrap:wrap;">${campo('s', 'Data em que enviei o pedido', d.s)}${campo('p', 'Prazo para o órgão responder', d.p)}</div>
-    ${r ? `<div style="margin-top:8px; font-size:12.5px; font-weight:600; color:${andCorResposta(o.id)};">${esc(r)}</div>` : ''}
-  </div>`;
+  const edita = etapa === 'insc' || etapa === 'aguarda';   // só depois de enviar o pedido faz sentido registrar as datas
+  if(!edita) return r ? `<div style="margin-top:8px; font-size:12px; color:${andCorResposta(o.id)};">📨 ${esc(r)}</div>` : '';
+  const campo = (k, rotulo, v) => `<label style="display:flex; flex-direction:column; gap:2px; font-size:11.5px; color:var(--ink-muted); flex:1 1 130px;">${rotulo}<input type="date" value="${esc(v || '')}" onchange="andSalvarData(${o.id}, '${k}', this.value)" style="font-size:12.5px; padding:4px 6px; max-width:100%;"></label>`;
+  return `<details id="and-datas-${o.id}" style="margin-top:8px;" onclick="event.stopPropagation()" ${r ? '' : ''}>
+    <summary style="cursor:pointer; font-size:12px; color:${r ? andCorResposta(o.id) : 'var(--ink-dim)'}; list-style:none;">📨 ${r ? esc(r) + ' <span style="opacity:.7;">· editar</span>' : 'Registrar datas do pedido'}</summary>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;">${campo('s', 'Pedido enviado em', d.s)}${campo('p', 'Órgão responde até', d.p)}</div>
+  </details>`;
 }
 async function andSalvarData(id, campo, valor){
   const uid = userProfile && userProfile.id; if(!uid || !_sb) return;
@@ -9545,7 +9546,7 @@ async function andRender(){
       <div style="font-size:12.5px; color:var(--ink-muted); margin-top:2px;">${esc(String(o.objeto || o.edital || '').slice(0, 110))}</div>
       ${barra}
       ${aviso ? `<div style="margin-top:8px; font-size:12px; padding:5px 8px; border-radius:7px; background:rgba(245,169,62,0.12); color:var(--amber);">⚠ ${esc(aviso)}</div>` : ''}
-      ${andDatasHTML(o)}
+      ${andDatasHTML(o, e)}
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:10px;" onclick="event.stopPropagation()">
         <span style="font-size:13px; font-weight:600; ${andDiasPara(o) !== null && andDiasPara(o) <= 7 ? 'color:var(--amber);' : ''}">${esc(andPrazoTexto(o))}</span>
         <select style="width:auto; font-size:12px;" onchange="andMover(${o.id}, this.value)"><option value="">Mover para…</option>${AND_ETAPAS.filter(s=>s.k !== e).map(s=>`<option value="${s.k}">${s.n}</option>`).join('')}<option value="__rm">Remover do quadro</option></select>
