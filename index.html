@@ -5584,23 +5584,32 @@ function _zipMontar(arquivos){   // arquivos: [{ nome:'Pasta/arquivo.pdf', dados
 function _nomeArquivoSeguro(t, max){ return String(t || '').normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/\s+/g, ' ').replace(/^[\s.-]+|[\s.-]+$/g, '').slice(0, max || 80).trim(); }
 // Arquivos anexados aos itens do checklist deste edital (um por item; repetidos são tratados em arquivosRepetidos)
 function docsAnexadosDoEdital(o){
-  const lista = [];
-  docsPreview(o.documentos).forEach((d, i)=>{
-    if(ckRemovido(o.id, d)) return;
+  // mesma ordem da tela: itens do edital e itens incluídos juntos (ordem salva pela pessoa) e, por fim, o "Meu checklist"
+  const todos = [];
+  const info = (texto, k)=>{
+    const chave = chaveCertidaoDoItem(texto, o) || (userProfile ? certChaveLivre(texto) : null), a = chave && certArqInfo(chave);
+    if(!a || !a.path) return null;
+    return { k, texto, path: a.path, ext: (String(a.path).split('.').pop() || 'pdf').toLowerCase(), original: a.nome || '', tamanho: a.tamanho || 0 };
+  };
+  const docs = docsPreview(o.documentos);
+  ckOrdenar(o.id, docs).forEach(i=>{
+    const d = docs[i]; if(ckRemovido(o.id, d)) return;
     const chave = chaveCertidaoDoItem(d, o), a = chave && certArqInfo(chave);
     if(!a || !a.path) return;
-    lista.push({ texto: d, path: a.path, ext: (String(a.path).split('.').pop() || 'pdf').toLowerCase(), original: a.nome || '', tamanho: a.tamanho || 0 });
+    todos.push({ k: _chaveDoc(d), texto: d, path: a.path, ext: (String(a.path).split('.').pop() || 'pdf').toLowerCase(), original: a.nome || '', tamanho: a.tamanho || 0 });
   });
-  // itens que a pessoa criou (incluídos na lista do edital e "Meu checklist") também entram
   if(userProfile){
     const c = ckDe(o.id);
-    [...(c.extras || []), ...((c.meu || {}).itens || [])].forEach(it=>{
-      const chave = chaveCertidaoDoItem(it.t, o) || certChaveLivre(it.t), a = chave && certArqInfo(chave);
-      if(!a || !a.path) return;
-      lista.push({ texto: it.t, path: a.path, ext: (String(a.path).split('.').pop() || 'pdf').toLowerCase(), original: a.nome || '', tamanho: a.tamanho || 0 });
-    });
+    (c.extras || []).forEach(it=>{ const x = info(it.t, 'x:' + it.id); if(x) todos.push(x); });
   }
-  return lista;
+  const pos = new Map(ckOrdemSalva(o.id).map((k,n)=>[k,n]));
+  // os itens do edital já estão em ordem; os incluídos entram na posição salva (ou no fim)
+  const ord = todos.map((x,n)=>({ x, n, p: pos.has(x.k) ? pos.get(x.k) : 100000 + n })).sort((a,b)=>a.p - b.p).map(t=>t.x);
+  if(userProfile){
+    const c = ckDe(o.id);
+    ((c.meu || {}).itens || []).forEach(it=>{ const x = info(it.t, 'm:' + it.id); if(x) ord.push(x); });
+  }
+  return ord;
 }
 // Repetido = o mesmo arquivo guardado ligado a mais de um item, ou arquivos com o mesmo nome e o mesmo tamanho.
 // (a descrição do item do checklist não conta: itens diferentes podem pedir documentos diferentes)
