@@ -1779,6 +1779,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
   <div class="page-head"><span class="eyebrow">Piloto</span><h2>Meus editais em andamento</h2><p>Acompanhe cada edital da primeira conversa até o credenciamento.</p></div>
   <div class="op-tabs" data-op-tabs></div>
   <div id="and-resumo" class="caption" style="margin:-6px 0 10px;"></div>
+  <div id="and-painel"></div>
   <div id="and-etapas" style="display:flex; gap:6px; overflow-x:auto; padding:2px 2px 10px;"></div>
   <div id="and-filtros" style="display:flex; gap:8px; flex-wrap:wrap; margin:0 0 12px;"></div>
   <div id="and-cards"></div>
@@ -9325,9 +9326,17 @@ function opChecklistCompleto(oid, total, pct){
 const AND_ETAPAS = [
   { k:'int', n:'Interesse' }, { k:'doc', n:'Reunindo documentos' }, { k:'pronto', n:'Documentação pronta' },
   { k:'insc', n:'Inscrito' }, { k:'aguarda', n:'Aguardando resultado' }, { k:'cred', n:'Credenciado' }, { k:'arq', n:'Arquivado' }];
+let _andHist = [];   // últimas movimentações do quadro (só contas de teste)
 let _andEst = {}, _andUser = null, _andAtual = null, _andDatas = {};   // _andDatas[edital] = { s: 'aaaa-mm-dd' (pedido enviado), p: 'aaaa-mm-dd' (prazo para resposta) }
+const painelTeste = () => !!(typeof userProfile !== 'undefined' && userProfile && userProfile.teste) || (typeof adminAuthed !== 'undefined' && adminAuthed);
+async function andHistGravar(id, de, para){
+  if(!painelTeste() || !_sb || !userProfile || de === para) return;
+  _andHist.unshift({ edital_key: String(id), de: de || null, para, em: new Date().toISOString() }); _andHist = _andHist.slice(0, 30);
+  try{ await _sb.from('acompanhamento_historico').insert({ user_id: userProfile.id, edital_key: String(id), de: de || null, para }); }catch(e){}
+}
 async function andCarregar(){
   const uid = userProfile && userProfile.id; if(!uid || !_sb) return;
+  if(painelTeste()){ try{ const { data } = await _sb.from('acompanhamento_historico').select('edital_key, de, para, em').eq('user_id', uid).order('em', { ascending:false }).limit(30); _andHist = data || []; }catch(e){ _andHist = []; } }
   _andUser = uid; _andEst = {}; _andDatas = {};
   try{ const { data } = await _sb.from('acompanhamento_editais').select('edital_key, etapa, data_solicitacao, prazo_resposta').eq('user_id', uid); (data || []).forEach(r=>{ _andEst[r.edital_key] = r.etapa; if(r.data_solicitacao || r.prazo_resposta) _andDatas[r.edital_key] = { s: r.data_solicitacao || '', p: r.prazo_resposta || '' }; }); }catch(e){}
 }
@@ -9400,7 +9409,7 @@ async function andSalvarData(id, campo, valor){
   try{
     const { error } = await _sb.from('acompanhamento_editais').upsert({ user_id: uid, edital_key: k, etapa: _andEst[k], data_solicitacao: d.s || null, prazo_resposta: d.p || null, atualizado_em: new Date().toISOString() }, { onConflict: 'user_id,edital_key' });
     if(error) throw error;
-    if(novo) toast('Edital no quadro "Em andamento", etapa: Inscrito');
+    if(novo){ andHistGravar(id, null, 'insc'); toast('Edital no quadro "Em andamento", etapa: Inscrito'); }
   }catch(e){ if(novo) delete _andEst[k]; toast('Não foi possível salvar a data agora. Tente de novo.'); return; }
   try{ andRender(); }catch(e){}
   try{ detalheInteresseRender(); }catch(e){}
@@ -9415,8 +9424,9 @@ async function andRemover(id){
 async function andMover(id, etapa){
   const uid = userProfile && userProfile.id; if(!uid || !etapa) return;
   if(etapa === '__rm'){ await andRemover(id); return; }
+  const antes = _andEst[String(id)] || null;
   _andEst[String(id)] = etapa;
-  try{ await _sb.from('acompanhamento_editais').upsert({ user_id: uid, edital_key: String(id), etapa, atualizado_em: new Date().toISOString() }); }catch(e){ toast('Não foi possível salvar agora. Tente de novo.'); }
+  try{ await _sb.from('acompanhamento_editais').upsert({ user_id: uid, edital_key: String(id), etapa, atualizado_em: new Date().toISOString() }); andHistGravar(id, antes, etapa); }catch(e){ toast('Não foi possível salvar agora. Tente de novo.'); }
   _andAtual = etapa;
   andRender();
 }
@@ -9441,6 +9451,48 @@ function andPrazoTexto(o){
   return 'Prazo: ' + o.prazo + (n < 0 ? ' · encerrado' : n === 0 ? ' · termina hoje' : n === 1 ? ' · falta 1 dia' : ' · faltam ' + n + ' dias');
 }
 function andFiltrar(v, valor){ if(v === 'ord') _andOrd = valor; else if(v === 'prazo') _andFPrazo = valor; else _andFDocs = valor; andRender(); }
+/* ---- Painel de acompanhamento (contas de teste) ---- */
+function andPainelHTML(itens){
+  const abertos = itens.filter(x=>x.e !== 'arq' && x.e !== 'cred');
+  const nomeEtapa = k => (AND_ETAPAS.find(s=>s.k === k) || {}).n || k;
+  const pct = o => { const r = checklistResumo(o); return r ? r.pct : null; };
+  const pcts = abertos.map(x=>pct(x.o)).filter(v=>v !== null);
+  const media = pcts.length ? Math.round(pcts.reduce((a,b)=>a + b, 0) / pcts.length) : 0;
+  // prazos: inscrição (antes de se inscrever) e resposta do órgão (depois do pedido)
+  const prazos = [];
+  abertos.forEach(({o, e})=>{
+    const nome = (o.orgao || '').slice(0, 60);
+    if(['int','doc','pronto'].includes(e)){ const n = andDiasPara(o); if(n !== null && n >= 0) prazos.push({ o, n, t: 'Inscrição até ' + o.prazo + (n === 0 ? ' · hoje' : n === 1 ? ' · falta 1 dia' : ' · faltam ' + n + ' dias'), p: pct(o) }); }
+    const nr = andDiasResposta(o.id);
+    if(nr !== null) prazos.push({ o, n: nr, t: 'Resposta do órgão até ' + _dataBR(_andDatas[String(o.id)].p) + (nr < 0 ? ' · atrasada ' + (-nr) + (nr === -1 ? ' dia' : ' dias') : nr === 0 ? ' · hoje' : nr === 1 ? ' · falta 1 dia' : ' · faltam ' + nr + ' dias'), p: null });
+  });
+  prazos.sort((a,b)=>a.n - b.n);
+  const atencao = prazos.filter(x=>x.n <= 7).length;
+  const cor = n => n < 0 ? 'var(--coral,#e8665a)' : n <= 7 ? 'var(--amber)' : 'var(--ink-muted)';
+  const kpi = (r, v, c) => `<div style="flex:1 1 130px; background:var(--bg-elevated); border-radius:10px; padding:10px 12px;"><div style="font-size:12px; color:var(--ink-muted);">${r}</div><div style="font-size:22px; font-weight:700; ${c ? 'color:' + c + ';' : ''}">${v}</div></div>`;
+  const cont = {}; itens.forEach(x=>cont[x.e] = (cont[x.e] || 0) + 1);
+  const maxC = Math.max(1, ...AND_ETAPAS.map(s=>cont[s.k] || 0));
+  const funil = AND_ETAPAS.map(s=>`<div style="display:flex; align-items:center; gap:8px; font-size:12.5px; cursor:pointer;" onclick="_andAtual='${s.k}'; andRender()"><span style="width:128px; flex:0 0 auto;">${s.n}</span><div style="flex:1; height:8px; border-radius:4px; background:var(--bg-elevated);"><div style="width:${Math.round(100 * (cont[s.k] || 0) / maxC)}%; height:8px; border-radius:4px; background:${['insc','aguarda','cred'].includes(s.k) ? 'var(--teal)' : 'var(--gold,#c9a64a)'};"></div></div><span style="width:20px; text-align:right;">${cont[s.k] || 0}</span></div>`).join('');
+  const prazoHTML = prazos.slice(0, 4).map(x=>`<div style="padding:8px 0; border-top:1px solid var(--border-soft); cursor:pointer;" onclick="openDetalhe(${x.o.id})"><div style="font-size:13.5px; font-weight:600;">${esc((x.o.orgao || '').slice(0, 70))}${x.o.uf ? ' — ' + esc(x.o.uf) : ''}</div><div style="font-size:12px; color:${cor(x.n)};">${esc(x.t)}</div></div>`).join('') || '<div style="font-size:12.5px; color:var(--ink-dim);">Nenhum prazo preenchido ainda.</div>';
+  const pend = abertos.filter(x=>['int','doc','pronto'].includes(x.e)).map(x=>({ o: x.o, p: pct(x.o), r: checklistResumo(x.o) })).sort((a,b)=>(a.p === null ? -1 : a.p) - (b.p === null ? -1 : b.p)).slice(0, 4);
+  const pendHTML = pend.map(x=>`<div style="cursor:pointer; margin-top:8px;" onclick="openDetalhe(${x.o.id})"><div style="display:flex; justify-content:space-between; gap:8px; font-size:12.5px;"><span>${esc((x.o.orgao || '').slice(0, 48))}</span><span style="color:var(--ink-muted); white-space:nowrap;">${x.r ? x.r.pct + '%' : 'sem checklist'}</span></div><div style="height:6px; border-radius:3px; background:var(--bg-elevated);"><div style="width:${x.r ? x.r.pct : 0}%; height:6px; border-radius:3px; background:${x.r && x.r.pct >= 80 ? 'var(--teal)' : 'var(--amber)'};"></div></div></div>`).join('') || '<div style="font-size:12.5px; color:var(--ink-dim);">Nada pendente.</div>';
+  let fora = 0; try{ fora = aderentesCalc().filter(x=>!_andEst[String(x.o.id)] && _adEst[String(x.o.id)] !== 'x').length; }catch(e){}
+  const hist = _andHist.slice(0, 5).map(h=>{
+    const o = oportunidades.find(x=>String(x.id) === h.edital_key), d = new Date(h.em);
+    const quando = isNaN(d) ? '' : d.toLocaleDateString('pt-BR', { day:'2-digit', month:'2-digit' }) + ' · ' + d.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' });
+    return `<div style="padding:7px 0; border-top:1px solid var(--border-soft);"><div style="font-size:12.5px;">${esc(o ? (o.orgao || '').slice(0, 40) : 'Edital')}: ${h.de ? esc(nomeEtapa(h.de)) + ' → ' : 'entrou em '}${esc(nomeEtapa(h.para))}</div><div style="font-size:11.5px; color:var(--ink-dim);">${quando}</div></div>`;
+  }).join('') || '<div style="font-size:12.5px; color:var(--ink-dim);">As próximas mudanças de etapa aparecem aqui.</div>';
+  const bloco = (t, c) => `<div class="panel" style="margin-bottom:10px;"><div style="font-size:12.5px; font-weight:700; color:var(--gold,#c9a64a); margin-bottom:4px;">${t}</div>${c}</div>`;
+  return `<div style="margin-bottom:6px;">
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">${kpi('Em andamento', abertos.length)}${kpi('Inscritos', (cont.insc || 0) + (cont.aguarda || 0))}${kpi('Docs prontos (média)', media + '%')}${kpi('Atenção (prazos)', atencao, atencao ? 'var(--amber)' : '')}</div>
+    ${bloco('Funil por etapa', '<div style="display:flex; flex-direction:column; gap:6px;">' + funil + '</div>')}
+    ${bloco('Próximos prazos', prazoHTML)}
+    ${bloco('Documentos pendentes', pendHTML)}
+    ${fora ? `<div class="panel" style="margin-bottom:10px; cursor:pointer;" onclick="nav('aderentes')"><span style="font-size:13px;">${fora} ${fora === 1 ? 'edital aderente ao seu perfil está' : 'editais aderentes ao seu perfil estão'} fora do quadro. <u>Ver aderentes</u></span></div>` : ''}
+    ${bloco('Últimas movimentações', hist)}
+    <div style="font-size:11.5px; color:var(--ink-dim); margin:-4px 0 8px;">Painel em avaliação (contas de teste).</div>
+  </div>`;
+}
 async function andRender(){
   const et = document.getElementById('and-etapas'), cards = document.getElementById('and-cards'); if(!et || !cards) return;
   if(!userProfile){ cards.innerHTML = '<div class="center-empty"><h3>Entre para acompanhar seus editais</h3><button class="btn-primary" onclick="nav(\'login\')">Entrar</button></div>'; return; }
@@ -9451,6 +9503,7 @@ async function andRender(){
   if(!_andAtual || !AND_ETAPAS.some(s=>s.k === _andAtual)) _andAtual = (AND_ETAPAS.find(s=>cont[s.k]) || AND_ETAPAS[1]).k;
   try{ opTabsRender(); }catch(e){}
   document.getElementById('and-resumo').textContent = itens.filter(x=>x.e !== 'arq' && x.e !== 'cred').length + ' em andamento';
+  const pn = document.getElementById('and-painel'); if(pn) pn.innerHTML = painelTeste() ? andPainelHTML(itens) : '';
   et.innerHTML = AND_ETAPAS.map(s=>{
     const on = s.k === _andAtual;
     return `<button type="button" class="btn-ghost" onclick="_andAtual='${s.k}'; andRender()" style="flex:0 0 auto; padding:6px 12px; font-size:12.5px; border-radius:999px; ${on ? 'border-color:var(--teal); color:var(--teal); font-weight:700;' : ''}">${s.n} ${cont[s.k] || 0}</button>`;
