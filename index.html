@@ -6410,7 +6410,7 @@ function renderMinhaConta(){
     const nav_ = el.querySelector('.conta-atalhos');
     if(nav_){
       nav_.querySelectorAll('button').forEach(b=>{ const oc = b.getAttribute('onclick') || ''; if(/nav\('(alertas|andamento|favoritos)'\)/.test(oc)) b.remove(); });
-      nav_.insertAdjacentHTML('afterbegin', `<button type="button" class="conta-atalho" onclick="nav('${painelTeste() ? 'painel' : 'alertas'}')"><span class="ca-ico" aria-hidden="true">🎯</span><span class="ca-txt"><strong>Minhas oportunidades</strong>${painelTeste() ? '<span style="display:inline-block; margin:2px 0; padding:2px 10px; border-radius:999px; background:rgba(201,166,74,.16); border:1px solid var(--gold,#c9a64a); color:var(--gold,#c9a64a); font-size:12.5px; font-weight:700;">📊 Dashboard</span>' : ''}<small id="atalho-op-txt">${opAtalhoTexto()}</small></span><span class="ca-seta" aria-hidden="true">›</span></button>`);
+      nav_.insertAdjacentHTML('afterbegin', `<button type="button" class="conta-atalho" onclick="nav('${painelTeste() ? 'painel' : 'alertas'}')"><span class="ca-ico" aria-hidden="true">${painelTeste() ? '📊' : '🎯'}</span><span class="ca-txt"><strong>${painelTeste() ? 'Dashboard de oportunidades' : 'Minhas oportunidades'}</strong><small id="atalho-op-txt">${opAtalhoTexto()}</small></span><span class="ca-seta" aria-hidden="true">›</span></button>`);
     }
   }
   // Perfil enxuto: só o que está preenchido + barra de progresso (o resto vira "Completar perfil")
