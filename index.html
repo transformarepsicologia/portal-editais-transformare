@@ -7152,6 +7152,7 @@ function openDetalhe(id){
         <div class="panel">
           <h4><span class="dot"></span>Documentação necessária</h4>
           <div class="doc-resumo" id="hero-check-${o.id}"></div>
+          ${andDatasHTML(o)}
           ${ckBannerVersaoHTML(o)}
           <button type="button" class="btn-ghost" style="padding:5px 12px; font-size:12.5px; margin:0 0 10px;" onclick="abrirMinhasCertidoes(${o.id})" title="Ver, anexar ou trocar suas certidões salvas sem sair deste edital">📄 Minhas certidões</button>
           ${ehPro() ? `<button type="button" class="btn-ghost" id="btn-baixar-docs-${o.id}" style="padding:5px 12px; font-size:12.5px; margin:0 0 10px;" onclick="baixarDocsEdital(${o.id})" title="Baixa todos os arquivos anexados neste checklist em uma pasta (arquivo ZIP) com o nome do edital">⬇ Baixar todos os documentos</button>` : ''}
@@ -9325,11 +9326,11 @@ function opChecklistCompleto(oid, total, pct){
 const AND_ETAPAS = [
   { k:'int', n:'Interesse' }, { k:'doc', n:'Reunindo documentos' }, { k:'pronto', n:'Documentação pronta' },
   { k:'insc', n:'Inscrito' }, { k:'aguarda', n:'Aguardando resultado' }, { k:'cred', n:'Credenciado' }, { k:'arq', n:'Arquivado' }];
-let _andEst = {}, _andUser = null, _andAtual = null;
+let _andEst = {}, _andUser = null, _andAtual = null, _andDatas = {};   // _andDatas[edital] = { s: 'aaaa-mm-dd' (pedido enviado), p: 'aaaa-mm-dd' (prazo para resposta) }
 async function andCarregar(){
   const uid = userProfile && userProfile.id; if(!uid || !_sb) return;
-  _andUser = uid; _andEst = {};
-  try{ const { data } = await _sb.from('acompanhamento_editais').select('edital_key, etapa').eq('user_id', uid); (data || []).forEach(r=>_andEst[r.edital_key] = r.etapa); }catch(e){}
+  _andUser = uid; _andEst = {}; _andDatas = {};
+  try{ const { data } = await _sb.from('acompanhamento_editais').select('edital_key, etapa, data_solicitacao, prazo_resposta').eq('user_id', uid); (data || []).forEach(r=>{ _andEst[r.edital_key] = r.etapa; if(r.data_solicitacao || r.prazo_resposta) _andDatas[r.edital_key] = { s: r.data_solicitacao || '', p: r.prazo_resposta || '' }; }); }catch(e){}
 }
 function andEtapaDe(o){ return _andEst[String(o.id)] || null; }   // quadro 100% manual: só entra o que a pessoa colocou
 function andItens(){
@@ -9351,6 +9352,50 @@ function andAviso(o, e){
     const c = ruins[0];
     return (CERT_ROTULOS[c.k] || 'Uma certidão') + (c.falta < 0 ? ' venceu em ' : ' vence em ') + c.d.toLocaleDateString('pt-BR') + ', antes do prazo do edital';
   }catch(e){ return ''; }
+}
+/* Datas do pedido de credenciamento (opcionais): quando a pessoa enviou o pedido e até quando o órgão deve responder */
+const _dataBR = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; };
+function andDatasResumo(id){
+  const d = _andDatas[String(id)]; if(!d || (!d.s && !d.p)) return '';
+  const partes = [];
+  if(d.s) partes.push('Pedido enviado em ' + _dataBR(d.s));
+  if(d.p){
+    const h = new Date(); h.setHours(0,0,0,0);
+    const n = Math.round((new Date(d.p + 'T00:00:00') - h) / 86400000);
+    partes.push('Resposta até ' + _dataBR(d.p) + (n < 0 ? ' · passou há ' + (-n) + (n === -1 ? ' dia' : ' dias') : n === 0 ? ' · é hoje' : n === 1 ? ' · falta 1 dia' : ' · faltam ' + n + ' dias'));
+  }
+  return partes.join(' · ');
+}
+function andDatasHTML(o){
+  if(!userProfile || !layoutOp()) return '';
+  if(_andUser !== userProfile.id && !andDatasHTML._carregando){   // primeira vez nesta sessão: busca as datas salvas e redesenha o bloco
+    andDatasHTML._carregando = true;
+    andCarregar().then(()=>{ andDatasHTML._carregando = false; const box = document.getElementById('and-datas-' + o.id); if(box){ const t = document.createElement('div'); t.innerHTML = andDatasHTML(o); if(t.firstElementChild) box.replaceWith(t.firstElementChild); } }).catch(()=>{ andDatasHTML._carregando = false; });
+  }
+  const d = _andDatas[String(o.id)] || {}, r = andDatasResumo(o.id);
+  const campo = (k, rotulo, v) => `<label style="display:flex; flex-direction:column; gap:3px; font-size:12.5px; color:var(--ink-muted); flex:1 1 150px;">${rotulo}<input type="date" value="${esc(v || '')}" onchange="andSalvarData(${o.id}, '${k}', this.value)" style="font-size:13px; padding:6px 8px;"></label>`;
+  return `<div id="and-datas-${o.id}" style="margin:0 0 12px; padding:10px 12px; border:1px solid var(--border-soft); border-radius:10px;">
+    <div style="font-size:13px; font-weight:700; margin-bottom:8px;">Meu pedido de credenciamento <span style="font-weight:400; color:var(--ink-dim);">(opcional)</span></div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">${campo('s', 'Data em que enviei o pedido', d.s)}${campo('p', 'Prazo para o órgão responder', d.p)}</div>
+    ${r ? `<div style="margin-top:8px; font-size:12.5px; color:var(--amber);">${esc(r)}</div>` : ''}
+  </div>`;
+}
+async function andSalvarData(id, campo, valor){
+  const uid = userProfile && userProfile.id; if(!uid || !_sb) return;
+  if(_andUser !== uid) await andCarregar();
+  const k = String(id), d = { ...(_andDatas[k] || { s:'', p:'' }) };
+  d[campo] = /^\d{4}-\d{2}-\d{2}$/.test(valor || '') ? valor : '';
+  _andDatas[k] = d;
+  const novo = !_andEst[k];
+  if(novo) _andEst[k] = 'insc';   // quem enviou o pedido já está inscrito; as datas ficam guardadas junto com o acompanhamento
+  try{
+    const { error } = await _sb.from('acompanhamento_editais').upsert({ user_id: uid, edital_key: k, etapa: _andEst[k], data_solicitacao: d.s || null, prazo_resposta: d.p || null, atualizado_em: new Date().toISOString() }, { onConflict: 'user_id,edital_key' });
+    if(error) throw error;
+    if(novo) toast('Edital no quadro "Em andamento", etapa: Inscrito');
+  }catch(e){ if(novo) delete _andEst[k]; toast('Não foi possível salvar a data agora. Tente de novo.'); return; }
+  const box = document.getElementById('and-datas-' + id); const o = oportunidades.find(x=>x.id === id);
+  if(box && o){ const t = document.createElement('div'); t.innerHTML = andDatasHTML(o); if(t.firstElementChild) box.replaceWith(t.firstElementChild); }
+  try{ detalheInteresseRender(); }catch(e){}
 }
 async function andRemover(id){
   const uid = userProfile && userProfile.id; if(!uid) return;
@@ -9422,6 +9467,7 @@ async function andRender(){
       <div style="font-size:12.5px; color:var(--ink-muted); margin-top:2px;">${esc(String(o.objeto || o.edital || '').slice(0, 110))}</div>
       ${barra}
       ${aviso ? `<div style="margin-top:8px; font-size:12px; padding:5px 8px; border-radius:7px; background:rgba(245,169,62,0.12); color:var(--amber);">⚠ ${esc(aviso)}</div>` : ''}
+      ${andDatasResumo(o.id) ? `<div style="margin-top:8px; font-size:12.5px; color:var(--ink-muted);">📨 ${esc(andDatasResumo(o.id))}</div>` : ''}
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:10px;" onclick="event.stopPropagation()">
         <span style="font-size:13px; font-weight:600; ${andDiasPara(o) !== null && andDiasPara(o) <= 7 ? 'color:var(--amber);' : ''}">${esc(andPrazoTexto(o))}</span>
         <select style="width:auto; font-size:12px;" onchange="andMover(${o.id}, this.value)"><option value="">Mover para…</option>${AND_ETAPAS.filter(s=>s.k !== e).map(s=>`<option value="${s.k}">${s.n}</option>`).join('')}<option value="__rm">Remover do quadro</option></select>
