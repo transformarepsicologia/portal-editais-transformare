@@ -7152,7 +7152,6 @@ function openDetalhe(id){
         <div class="panel">
           <h4><span class="dot"></span>Documentação necessária</h4>
           <div class="doc-resumo" id="hero-check-${o.id}"></div>
-          ${andDatasHTML(o)}
           ${ckBannerVersaoHTML(o)}
           <button type="button" class="btn-ghost" style="padding:5px 12px; font-size:12.5px; margin:0 0 10px;" onclick="abrirMinhasCertidoes(${o.id})" title="Ver, anexar ou trocar suas certidões salvas sem sair deste edital">📄 Minhas certidões</button>
           ${ehPro() ? `<button type="button" class="btn-ghost" id="btn-baixar-docs-${o.id}" style="padding:5px 12px; font-size:12.5px; margin:0 0 10px;" onclick="baixarDocsEdital(${o.id})" title="Baixa todos os arquivos anexados neste checklist em uma pasta (arquivo ZIP) com o nome do edital">⬇ Baixar todos os documentos</button>` : ''}
@@ -9382,14 +9381,10 @@ function andRespostasProximas(){
 }
 function andDatasHTML(o){
   if(!userProfile || !layoutOp()) return '';
-  if(_andUser !== userProfile.id && !andDatasHTML._carregando){   // primeira vez nesta sessão: busca as datas salvas e redesenha o bloco
-    andDatasHTML._carregando = true;
-    andCarregar().then(()=>{ andDatasHTML._carregando = false; const box = document.getElementById('and-datas-' + o.id); if(box){ const t = document.createElement('div'); t.innerHTML = andDatasHTML(o); if(t.firstElementChild) box.replaceWith(t.firstElementChild); } }).catch(()=>{ andDatasHTML._carregando = false; });
-  }
   const d = _andDatas[String(o.id)] || {}, r = andDatasResumo(o.id);
   const campo = (k, rotulo, v) => `<label style="display:flex; flex-direction:column; gap:3px; font-size:12.5px; color:var(--ink-muted); flex:1 1 150px;">${rotulo}<input type="date" value="${esc(v || '')}" onchange="andSalvarData(${o.id}, '${k}', this.value)" style="font-size:13px; padding:6px 8px;"></label>`;
-  return `<div id="and-datas-${o.id}" style="margin:0 0 12px; padding:10px 12px; border:1px solid var(--border-soft); border-radius:10px;">
-    <div style="font-size:13px; font-weight:700; margin-bottom:8px;">Meu pedido de credenciamento <span style="font-weight:400; color:var(--ink-dim);">(opcional)</span></div>
+  return `<div id="and-datas-${o.id}" style="margin-top:10px; padding:9px 11px; border:1px solid var(--border-soft); border-radius:10px;" onclick="event.stopPropagation()">
+    <div style="font-size:12.5px; font-weight:700; margin-bottom:7px;">Meu pedido de credenciamento <span style="font-weight:400; color:var(--ink-dim);">(opcional)</span></div>
     <div style="display:flex; gap:10px; flex-wrap:wrap;">${campo('s', 'Data em que enviei o pedido', d.s)}${campo('p', 'Prazo para o órgão responder', d.p)}</div>
     ${r ? `<div style="margin-top:8px; font-size:12.5px; font-weight:600; color:${andCorResposta(o.id)};">${esc(r)}</div>` : ''}
   </div>`;
@@ -9407,8 +9402,7 @@ async function andSalvarData(id, campo, valor){
     if(error) throw error;
     if(novo) toast('Edital no quadro "Em andamento", etapa: Inscrito');
   }catch(e){ if(novo) delete _andEst[k]; toast('Não foi possível salvar a data agora. Tente de novo.'); return; }
-  const box = document.getElementById('and-datas-' + id); const o = oportunidades.find(x=>x.id === id);
-  if(box && o){ const t = document.createElement('div'); t.innerHTML = andDatasHTML(o); if(t.firstElementChild) box.replaceWith(t.firstElementChild); }
+  try{ andRender(); }catch(e){}
   try{ detalheInteresseRender(); }catch(e){}
   try{ renderBell(); }catch(e){}
 }
@@ -9482,7 +9476,7 @@ async function andRender(){
       <div style="font-size:12.5px; color:var(--ink-muted); margin-top:2px;">${esc(String(o.objeto || o.edital || '').slice(0, 110))}</div>
       ${barra}
       ${aviso ? `<div style="margin-top:8px; font-size:12px; padding:5px 8px; border-radius:7px; background:rgba(245,169,62,0.12); color:var(--amber);">⚠ ${esc(aviso)}</div>` : ''}
-      ${andDatasResumo(o.id) ? `<div style="margin-top:8px; font-size:12.5px; color:${andCorResposta(o.id)};">📨 ${esc(andDatasResumo(o.id))}</div>` : ''}
+      ${andDatasHTML(o)}
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:10px;" onclick="event.stopPropagation()">
         <span style="font-size:13px; font-weight:600; ${andDiasPara(o) !== null && andDiasPara(o) <= 7 ? 'color:var(--amber);' : ''}">${esc(andPrazoTexto(o))}</span>
         <select style="width:auto; font-size:12px;" onchange="andMover(${o.id}, this.value)"><option value="">Mover para…</option>${AND_ETAPAS.filter(s=>s.k !== e).map(s=>`<option value="${s.k}">${s.n}</option>`).join('')}<option value="__rm">Remover do quadro</option></select>
