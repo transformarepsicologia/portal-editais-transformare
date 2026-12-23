@@ -1774,12 +1774,17 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
 </section>
 
 <!-- ===================== MEUS EDITAIS EM ANDAMENTO (piloto) ===================== -->
+<section class="view" id="view-painel">
+  <button class="back-link" onclick="nav('minha-conta')">← Voltar à minha conta</button>
+  <div class="page-head"><span class="eyebrow">Piloto</span><h2>Painel de oportunidades</h2><p>Veja de uma vez o que é novo, o que é aderente e como está cada edital em andamento.</p></div>
+  <div class="op-tabs" data-op-tabs></div>
+  <div id="painel-op"></div>
+</section>
 <section class="view" id="view-andamento">
   <button class="back-link" onclick="nav('minha-conta')">← Voltar à minha conta</button>
   <div class="page-head"><span class="eyebrow">Piloto</span><h2>Meus editais em andamento</h2><p>Acompanhe cada edital da primeira conversa até o credenciamento.</p></div>
   <div class="op-tabs" data-op-tabs></div>
   <div id="and-resumo" class="caption" style="margin:-6px 0 10px;"></div>
-  <div id="and-painel"></div>
   <div id="and-etapas" style="display:flex; gap:6px; overflow-x:auto; padding:2px 2px 10px;"></div>
   <div id="and-filtros" style="display:flex; gap:8px; flex-wrap:wrap; margin:0 0 12px;"></div>
   <div id="and-cards"></div>
@@ -4280,7 +4285,7 @@ function nav(view){
   // ela só perde o filtro se clicar em "Limpar filtros" de propósito.
 
   if(view === 'detalhe' && typeof currentView !== 'undefined' && currentView !== 'detalhe'){
-    const ROT = {'minha-conta':'minha conta','favoritos':'favoritos','alertas':'alertas','andamento':'andamento','aderentes':'aderentes','comparar':'comparação','home':'início','admin':'ADM'};
+    const ROT = {'painel':'painel','minha-conta':'minha conta','favoritos':'favoritos','alertas':'alertas','andamento':'andamento','aderentes':'aderentes','comparar':'comparação','home':'início','admin':'ADM'};
     detalheOrigem = ROT[currentView] ? {view: currentView, y: window.scrollY} : {view:'editais', y:null};
     const bv = document.getElementById('detalhe-voltar');
     if(bv) bv.textContent = '← Voltar ' + (detalheOrigem.view === 'editais' ? 'aos editais' : detalheOrigem.view === 'minha-conta' ? 'à minha conta' : detalheOrigem.view === 'home' ? 'ao início' : detalheOrigem.view === 'andamento' ? 'aos editais em andamento' : detalheOrigem.view === 'comparar' ? 'à comparação' : detalheOrigem.view === 'admin' ? 'ao ADM' : 'aos ' + ROT[detalheOrigem.view]);
@@ -4300,9 +4305,10 @@ function nav(view){
   if(view === 'favoritos') renderFavoritos();
   if(view === 'alertas') renderAlertas();
   if(view === 'andamento') andRender();
+  if(view === 'painel') painelOpRender();
   if(view === 'alertas' && layoutOp()) opNovCarregar();
   if(view === 'aderentes') aderentesViewRender();
-  if(['alertas','aderentes','favoritos','andamento'].includes(view)) opTabsRender(view);
+  if(['painel','alertas','aderentes','favoritos','andamento'].includes(view)) opTabsRender(view);
   if(view === 'admin'){ renderAdmin(); avisarSugestoesProfissao(); avisarFeedbacks(); carregarLeadsAdmin(); carregarMotivosPadrao(); carregarStatusFontes().then(()=>{ renderCaixaEntrada(); renderDiarioOficial(); }); adminTab(adminTabAtual||'hoje'); carregarContagensHoje(); renderUsuariosAdmin(); renderFeedbacksAdmin(); renderSugestoesProfissaoAdmin(); renderSolicitacoesIndiceAdmin(); }
   if(view === 'minha-conta'){ renderMinhaConta(); atualizarStatusPedidoPlano(); carregarMinhaAssinatura(); carregarAvisoProEncerrado(); }
   if(view === 'sobre') renderMapaEditais();
@@ -6404,7 +6410,7 @@ function renderMinhaConta(){
     const nav_ = el.querySelector('.conta-atalhos');
     if(nav_){
       nav_.querySelectorAll('button').forEach(b=>{ const oc = b.getAttribute('onclick') || ''; if(/nav\('(alertas|andamento|favoritos)'\)/.test(oc)) b.remove(); });
-      nav_.insertAdjacentHTML('afterbegin', `<button type="button" class="conta-atalho" onclick="nav('alertas')"><span class="ca-ico" aria-hidden="true">🎯</span><span class="ca-txt"><strong>Minhas oportunidades</strong><small id="atalho-op-txt">${opAtalhoTexto()}</small></span><span class="ca-seta" aria-hidden="true">›</span></button>`);
+      nav_.insertAdjacentHTML('afterbegin', `<button type="button" class="conta-atalho" onclick="nav('${painelTeste() ? 'painel' : 'alertas'}')"><span class="ca-ico" aria-hidden="true">🎯</span><span class="ca-txt"><strong>Minhas oportunidades</strong><small id="atalho-op-txt">${opAtalhoTexto()}</small></span><span class="ca-seta" aria-hidden="true">›</span></button>`);
     }
   }
   // Perfil enxuto: só o que está preenchido + barra de progresso (o resto vira "Completar perfil")
@@ -9186,11 +9192,11 @@ function opTabsRender(ativa){
   const hosts = document.querySelectorAll('[data-op-tabs]'); if(!hosts.length) return;
   if(!layoutOp() || !userProfile){ hosts.forEach(h=>h.innerHTML = ''); return; }
   const c = opContagens();
-  const abas = [['alertas','Novos'], ['aderentes','Aderentes'], ['favoritos','Favoritos'], ['andamento','Em andamento']];
+  const abas = (painelTeste() ? [['painel','Painel']] : []).concat([['alertas','Novos'], ['aderentes','Aderentes'], ['favoritos','Favoritos'], ['andamento','Em andamento']]);
   const html = abas.map(([v, t])=>{
     const on = v === _opAtiva, n = c[v];
     const alerta = v === 'alertas' && n > 0;
-    return `<button type="button" class="btn-ghost" onclick="nav('${v}')" style="${on ? 'border-color:var(--teal); color:var(--teal); font-weight:700;' : ''}">${t} <span style="${alerta ? 'color:var(--amber); font-weight:700;' : 'opacity:.75;'}">${n}</span></button>`;
+    return `<button type="button" class="btn-ghost" onclick="nav('${v}')" style="${on ? 'border-color:var(--teal); color:var(--teal); font-weight:700;' : ''}">${t} <span style="${alerta ? 'color:var(--amber); font-weight:700;' : 'opacity:.75;'}">${n === undefined ? '' : n}</span></button>`;
   }).join('');
   hosts.forEach(h=>h.innerHTML = html);
 }
@@ -9469,10 +9475,11 @@ function andPainelHTML(itens){
   prazos.sort((a,b)=>a.n - b.n);
   const atencao = prazos.filter(x=>x.n <= 7).length;
   const cor = n => n < 0 ? 'var(--coral,#e8665a)' : n <= 7 ? 'var(--amber)' : 'var(--ink-muted)';
-  const kpi = (r, v, c) => `<div style="flex:1 1 130px; background:var(--bg-elevated); border-radius:10px; padding:10px 12px;"><div style="font-size:12px; color:var(--ink-muted);">${r}</div><div style="font-size:22px; font-weight:700; ${c ? 'color:' + c + ';' : ''}">${v}</div></div>`;
+  let oc = { alertas:0, aderentes:0, favoritos:0, andamento:0 }; try{ oc = opContagens(); }catch(e){}
+  const kpi = (r, v, c, ir) => `<div ${ir ? `onclick="${ir}" style="cursor:pointer; ` : 'style="'}flex:1 1 130px; background:var(--bg-elevated); border-radius:10px; padding:10px 12px;"><div style="font-size:12px; color:var(--ink-muted);">${r}</div><div style="font-size:22px; font-weight:700; ${c ? 'color:' + c + ';' : ''}">${v}</div></div>`;
   const cont = {}; itens.forEach(x=>cont[x.e] = (cont[x.e] || 0) + 1);
   const maxC = Math.max(1, ...AND_ETAPAS.map(s=>cont[s.k] || 0));
-  const funil = AND_ETAPAS.map(s=>`<div style="display:flex; align-items:center; gap:8px; font-size:12.5px; cursor:pointer;" onclick="_andAtual='${s.k}'; andRender()"><span style="width:128px; flex:0 0 auto;">${s.n}</span><div style="flex:1; height:8px; border-radius:4px; background:var(--bg-elevated);"><div style="width:${Math.round(100 * (cont[s.k] || 0) / maxC)}%; height:8px; border-radius:4px; background:${['insc','aguarda','cred'].includes(s.k) ? 'var(--teal)' : 'var(--gold,#c9a64a)'};"></div></div><span style="width:20px; text-align:right;">${cont[s.k] || 0}</span></div>`).join('');
+  const funil = AND_ETAPAS.map(s=>`<div style="display:flex; align-items:center; gap:8px; font-size:12.5px; cursor:pointer;" onclick="_andAtual='${s.k}'; nav('andamento')"><span style="width:128px; flex:0 0 auto;">${s.n}</span><div style="flex:1; height:8px; border-radius:4px; background:var(--bg-elevated);"><div style="width:${Math.round(100 * (cont[s.k] || 0) / maxC)}%; height:8px; border-radius:4px; background:${['insc','aguarda','cred'].includes(s.k) ? 'var(--teal)' : 'var(--gold,#c9a64a)'};"></div></div><span style="width:20px; text-align:right;">${cont[s.k] || 0}</span></div>`).join('');
   const prazoHTML = prazos.slice(0, 4).map(x=>`<div style="padding:8px 0; border-top:1px solid var(--border-soft); cursor:pointer;" onclick="openDetalhe(${x.o.id})"><div style="font-size:13.5px; font-weight:600;">${esc((x.o.orgao || '').slice(0, 70))}${x.o.uf ? ' — ' + esc(x.o.uf) : ''}</div><div style="font-size:12px; color:${cor(x.n)};">${esc(x.t)}</div></div>`).join('') || '<div style="font-size:12.5px; color:var(--ink-dim);">Nenhum prazo preenchido ainda.</div>';
   const pend = abertos.filter(x=>['int','doc','pronto'].includes(x.e)).map(x=>({ o: x.o, p: pct(x.o), r: checklistResumo(x.o) })).sort((a,b)=>(a.p === null ? -1 : a.p) - (b.p === null ? -1 : b.p)).slice(0, 4);
   const pendHTML = pend.map(x=>`<div style="cursor:pointer; margin-top:8px;" onclick="openDetalhe(${x.o.id})"><div style="display:flex; justify-content:space-between; gap:8px; font-size:12.5px;"><span>${esc((x.o.orgao || '').slice(0, 48))}</span><span style="color:var(--ink-muted); white-space:nowrap;">${x.r ? x.r.pct + '%' : 'sem checklist'}</span></div><div style="height:6px; border-radius:3px; background:var(--bg-elevated);"><div style="width:${x.r ? x.r.pct : 0}%; height:6px; border-radius:3px; background:${x.r && x.r.pct >= 80 ? 'var(--teal)' : 'var(--amber)'};"></div></div></div>`).join('') || '<div style="font-size:12.5px; color:var(--ink-dim);">Nada pendente.</div>';
@@ -9484,7 +9491,8 @@ function andPainelHTML(itens){
   }).join('') || '<div style="font-size:12.5px; color:var(--ink-dim);">As próximas mudanças de etapa aparecem aqui.</div>';
   const bloco = (t, c) => `<div class="panel" style="margin-bottom:10px;"><div style="font-size:12.5px; font-weight:700; color:var(--gold,#c9a64a); margin-bottom:4px;">${t}</div>${c}</div>`;
   return `<div style="margin-bottom:6px;">
-    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">${kpi('Em andamento', abertos.length)}${kpi('Inscritos', (cont.insc || 0) + (cont.aguarda || 0))}${kpi('Docs prontos (média)', media + '%')}${kpi('Atenção (prazos)', atencao, atencao ? 'var(--amber)' : '')}</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">${kpi('Novos', oc.alertas, oc.alertas ? 'var(--amber)' : '', "nav('alertas')")}${kpi('Aderentes', oc.aderentes, '', "nav('aderentes')")}${kpi('Favoritos', oc.favoritos, '', "nav('favoritos')")}${kpi('Em andamento', abertos.length, '', "nav('andamento')")}</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">${kpi('Inscritos', (cont.insc || 0) + (cont.aguarda || 0))}${kpi('Docs prontos (média)', media + '%')}${kpi('Atenção (prazos)', atencao, atencao ? 'var(--amber)' : '')}</div>
     ${bloco('Funil por etapa', '<div style="display:flex; flex-direction:column; gap:6px;">' + funil + '</div>')}
     ${bloco('Próximos prazos', prazoHTML)}
     ${bloco('Documentos pendentes', pendHTML)}
@@ -9492,6 +9500,14 @@ function andPainelHTML(itens){
     ${bloco('Últimas movimentações', hist)}
     <div style="font-size:11.5px; color:var(--ink-dim); margin:-4px 0 8px;">Painel em avaliação (contas de teste).</div>
   </div>`;
+}
+async function painelOpRender(){
+  const host = document.getElementById('painel-op'); if(!host) return;
+  if(!userProfile){ host.innerHTML = '<div class="center-empty"><h3>Entre para ver seu painel</h3><button class="btn-primary" onclick="nav(\'login\')">Entrar</button></div>'; return; }
+  if(_andUser !== userProfile.id) await andCarregar();
+  if(_adEstUser !== userProfile.id) await adEstCarregar();
+  try{ opTabsRender('painel'); }catch(e){}
+  host.innerHTML = painelTeste() ? andPainelHTML(andItens()) : '';
 }
 async function andRender(){
   const et = document.getElementById('and-etapas'), cards = document.getElementById('and-cards'); if(!et || !cards) return;
@@ -9503,7 +9519,6 @@ async function andRender(){
   if(!_andAtual || !AND_ETAPAS.some(s=>s.k === _andAtual)) _andAtual = (AND_ETAPAS.find(s=>cont[s.k]) || AND_ETAPAS[1]).k;
   try{ opTabsRender(); }catch(e){}
   document.getElementById('and-resumo').textContent = itens.filter(x=>x.e !== 'arq' && x.e !== 'cred').length + ' em andamento';
-  const pn = document.getElementById('and-painel'); if(pn) pn.innerHTML = painelTeste() ? andPainelHTML(itens) : '';
   et.innerHTML = AND_ETAPAS.map(s=>{
     const on = s.k === _andAtual;
     return `<button type="button" class="btn-ghost" onclick="_andAtual='${s.k}'; andRender()" style="flex:0 0 auto; padding:6px 12px; font-size:12.5px; border-radius:999px; ${on ? 'border-color:var(--teal); color:var(--teal); font-weight:700;' : ''}">${s.n} ${cont[s.k] || 0}</button>`;
@@ -9604,6 +9619,7 @@ async function atualizarEntreAparelhos(){
     try{ opTabsRender(); }catch(e){}
     try{ if(ativa('view-aderentes')) aderentesViewRender(); }catch(e){}
     try{ if(ativa('view-andamento')) andRender(); }catch(e){}
+    try{ if(ativa('view-painel')) painelOpRender(); }catch(e){}
     try{ if(ativa('view-favoritos')) renderFavoritos(); }catch(e){}
     try{ renderBell(); }catch(e){}
   }catch(e){}
