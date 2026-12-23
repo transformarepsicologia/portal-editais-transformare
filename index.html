@@ -1776,7 +1776,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
 <!-- ===================== MEUS EDITAIS EM ANDAMENTO (piloto) ===================== -->
 <section class="view" id="view-painel">
   <button class="back-link" onclick="nav('minha-conta')">← Voltar à minha conta</button>
-  <div class="page-head"><span class="eyebrow">Piloto</span><h2>Painel de oportunidades</h2><p>Veja de uma vez o que é novo, o que é aderente e como está cada edital em andamento.</p></div>
+  <div class="page-head"><span class="eyebrow">Piloto</span><h2>📊 Dashboard de oportunidades</h2><p>Veja de uma vez o que é novo, o que é aderente e como está cada edital em andamento.</p></div>
   <div class="op-tabs" data-op-tabs></div>
   <div id="painel-op"></div>
 </section>
@@ -6410,7 +6410,7 @@ function renderMinhaConta(){
     const nav_ = el.querySelector('.conta-atalhos');
     if(nav_){
       nav_.querySelectorAll('button').forEach(b=>{ const oc = b.getAttribute('onclick') || ''; if(/nav\('(alertas|andamento|favoritos)'\)/.test(oc)) b.remove(); });
-      nav_.insertAdjacentHTML('afterbegin', `<button type="button" class="conta-atalho" onclick="nav('${painelTeste() ? 'painel' : 'alertas'}')"><span class="ca-ico" aria-hidden="true">🎯</span><span class="ca-txt"><strong>Minhas oportunidades</strong><small id="atalho-op-txt">${opAtalhoTexto()}</small></span><span class="ca-seta" aria-hidden="true">›</span></button>`);
+      nav_.insertAdjacentHTML('afterbegin', `<button type="button" class="conta-atalho" onclick="nav('${painelTeste() ? 'painel' : 'alertas'}')"><span class="ca-ico" aria-hidden="true">🎯</span><span class="ca-txt"><strong>Minhas oportunidades</strong>${painelTeste() ? '<span style="display:inline-block; margin:2px 0; padding:2px 10px; border-radius:999px; background:rgba(201,166,74,.16); border:1px solid var(--gold,#c9a64a); color:var(--gold,#c9a64a); font-size:12.5px; font-weight:700;">📊 Dashboard</span>' : ''}<small id="atalho-op-txt">${opAtalhoTexto()}</small></span><span class="ca-seta" aria-hidden="true">›</span></button>`);
     }
   }
   // Perfil enxuto: só o que está preenchido + barra de progresso (o resto vira "Completar perfil")
@@ -9192,11 +9192,12 @@ function opTabsRender(ativa){
   const hosts = document.querySelectorAll('[data-op-tabs]'); if(!hosts.length) return;
   if(!layoutOp() || !userProfile){ hosts.forEach(h=>h.innerHTML = ''); return; }
   const c = opContagens();
-  const abas = (painelTeste() ? [['painel','Painel']] : []).concat([['alertas','Novos'], ['aderentes','Aderentes'], ['favoritos','Favoritos'], ['andamento','Em andamento']]);
+  const abas = (painelTeste() ? [['painel','📊 Dashboard']] : []).concat([['alertas','Novos'], ['aderentes','Aderentes'], ['favoritos','Favoritos'], ['andamento','Em andamento']]);
   const html = abas.map(([v, t])=>{
     const on = v === _opAtiva, n = c[v];
     const alerta = v === 'alertas' && n > 0;
-    return `<button type="button" class="btn-ghost" onclick="nav('${v}')" style="${on ? 'border-color:var(--teal); color:var(--teal); font-weight:700;' : ''}">${t} <span style="${alerta ? 'color:var(--amber); font-weight:700;' : 'opacity:.75;'}">${n === undefined ? '' : n}</span></button>`;
+    const dash = v === 'painel' ? 'font-size:15px; padding:9px 16px; font-weight:700; border:1.5px solid var(--gold,#c9a64a); color:var(--gold,#c9a64a); ' + (on ? 'background:rgba(201,166,74,.16);' : '') : '';
+    return `<button type="button" class="btn-ghost" onclick="nav('${v}')" style="${dash}${on && v !== 'painel' ? 'border-color:var(--teal); color:var(--teal); font-weight:700;' : ''}">${t} <span style="${alerta ? 'color:var(--amber); font-weight:700;' : 'opacity:.75;'}">${n === undefined ? '' : n}</span></button>`;
   }).join('');
   hosts.forEach(h=>h.innerHTML = html);
 }
