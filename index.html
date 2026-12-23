@@ -5591,6 +5591,15 @@ function docsAnexadosDoEdital(o){
     if(!a || !a.path) return;
     lista.push({ texto: d, path: a.path, ext: (String(a.path).split('.').pop() || 'pdf').toLowerCase(), original: a.nome || '', tamanho: a.tamanho || 0 });
   });
+  // itens que a pessoa criou (incluídos na lista do edital e "Meu checklist") também entram
+  if(userProfile){
+    const c = ckDe(o.id);
+    [...(c.extras || []), ...((c.meu || {}).itens || [])].forEach(it=>{
+      const chave = chaveCertidaoDoItem(it.t, o) || certChaveLivre(it.t), a = chave && certArqInfo(chave);
+      if(!a || !a.path) return;
+      lista.push({ texto: it.t, path: a.path, ext: (String(a.path).split('.').pop() || 'pdf').toLowerCase(), original: a.nome || '', tamanho: a.tamanho || 0 });
+    });
+  }
   return lista;
 }
 // Repetido = o mesmo arquivo guardado ligado a mais de um item, ou arquivos com o mesmo nome e o mesmo tamanho.
