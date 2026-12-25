@@ -6002,6 +6002,7 @@ async function verificarCnpj(pre){
   btn.disabled = true; btn.textContent = 'Verificando…'; box.innerHTML = '';
   try{
     const { data, error } = await _sb.functions.invoke('verificar-cnpj', { body: { cnpj: soDigitos(e.cnpj) } });
+    if(!error && data && data.bloqueio){ box.innerHTML = '<div class="emp-alerta">' + esc(data.erro || 'Consulta não disponível agora.') + '</div>'; btn.disabled = false; btn.textContent = 'Verificar novamente'; return; }
     if(error || !data || data.erro) throw new Error('falha');
     box.innerHTML = verifResultadoHTML(data);
     const ex = verifOutrasHTML(data), rs = document.getElementById(pre+'-sicaf-res'), rc = document.getElementById(pre+'-cnes-res');
