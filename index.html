@@ -7200,8 +7200,8 @@ function openDetalhe(id){
           ` : `
           <div class="score-hero-body" style="flex:1;">
             <div class="label" style="font-size:14px;">Índice Transformare — ainda não avaliado</div>
-            ${ehPro() ? `<div class="caption">${o.publicadoAuto ? 'Análise da nossa equipe em andamento.' : 'Este edital ainda não recebeu uma nota da nossa equipe.'} Se te interessou, peça a avaliação (Plano Pro).</div>
-            ${pedidoAvaliacaoFeito(o.id) ? `<div style="margin-top:10px; font-size:13px; color:var(--teal); font-weight:600;">✅ Avaliação solicitada. Avisaremos quando estiver pronta.</div>` : `<button class="btn-ghost" style="margin-top:8px; font-size:13px;" onclick="pedirAvaliacaoPro(${o.id})">⭐ Me interessei: pedir avaliação</button>`}` : `<div class="caption">${o.publicadoAuto ? 'Análise da nossa equipe em andamento.' : 'Este edital ainda não recebeu uma nota da nossa equipe.'} Assinantes do Plano Pro podem pedir a avaliação.</div>`}
+            <div class="caption">${o.publicadoAuto ? 'Análise da nossa equipe em andamento.' : 'Este edital ainda não recebeu uma nota da nossa equipe.'} Se te interessou, peça a avaliação.${ehPro() ? '' : ' A nota e os pontos de destaque são exclusivos do Plano Pro.'}</div>
+            ${pedidoAvaliacaoFeito(o.id) ? `<div style="margin-top:10px; font-size:13px; color:var(--teal); font-weight:600;">${ehPro() ? '✅ Avaliação solicitada. Avisaremos quando estiver pronta.' : '✅ Interesse registrado.'}</div>` : `<button class="btn-ghost" style="margin-top:8px; font-size:13px;" onclick="pedirAvaliacaoPro(${o.id})">⭐ Me interessei: pedir avaliação</button>`}
           </div>
           `}
         </div>
@@ -8876,12 +8876,12 @@ async function submitFeedback(){
 /* ================= SOLICITAÇÃO DE AVALIAÇÃO DO ÍNDICE (fluxo próprio, separado dos leads) ================= */
 let _solicitarIndiceOppId = null;
 function abrirSolicitarIndiceModal(oppId){
-  if(!exigePro('Solicitar o Índice Transformare')) return;
   _solicitarIndiceOppId = oppId;
   const o = oportunidades.find(x=>x.id===oppId);
+  const _fim = ehPro() ? 'Deixe seus dados e avisaremos quando a avaliação estiver pronta.' : 'Deixe seus dados para registrarmos seu interesse neste edital.';
   document.getElementById('solicitar-indice-context').textContent = o
-    ? `Sobre: ${o.edital} — ${o.orgao}. Este edital ainda não foi avaliado pela Transformare. Deixe seus dados e avisaremos quando a avaliação estiver pronta.`
-    : 'Este edital ainda não foi avaliado pela Transformare. Deixe seus dados e avisaremos quando a avaliação estiver pronta.';
+    ? `Sobre: ${o.edital} — ${o.orgao}. Este edital ainda não foi avaliado pela Transformare. ${_fim}`
+    : `Este edital ainda não foi avaliado pela Transformare. ${_fim}`;
   document.getElementById('solicitar-indice-nome').value = '';
   document.getElementById('solicitar-indice-contato').value = '';
   document.getElementById('solicitar-indice-msg').value = '';
@@ -8895,8 +8895,20 @@ function _marcarPedidoAvaliacao(oppId){
   try{ const l = JSON.parse(localStorage.getItem(_PEDIDOS_AVAL_CHAVE) || '[]'); if(!l.includes(oppId)){ l.push(oppId); localStorage.setItem(_PEDIDOS_AVAL_CHAVE, JSON.stringify(l)); } }catch(e){}
 }
 // Assinante Pro: um toque pede a avaliação (usa nome e contato do perfil; se faltar, abre o formulário).
+// Qualquer pessoa pode pedir a avaliação; quem não é Pro recebe depois a informação de que a nota é do Plano Pro e a oferta do plano.
+function ofertaProAvaliacao(){
+  let m = document.getElementById('oferta-pro-modal');
+  if(!m){ m = document.createElement('div'); m.id = 'oferta-pro-modal'; m.className = 'modal-overlay'; document.body.appendChild(m); }
+  m.innerHTML = '<div class="modal-box" style="max-width:460px;">' +
+    '<button class="modal-close" onclick="document.getElementById(\'oferta-pro-modal\').classList.remove(\'open\')">×</button>' +
+    '<h3>Registramos seu interesse!</h3>' +
+    '<p>A nota do Índice Transformare e os pontos de destaque são uma funcionalidade do <strong>Plano Transformare Pro</strong>.</p>' +
+    '<p>Com o Pro você vê a nota e os pontos de destaque de todos os editais avaliados e pode pedir a avaliação dos demais.</p>' +
+    '<div class="form-actions"><button class="btn-ghost" onclick="document.getElementById(\'oferta-pro-modal\').classList.remove(\'open\')">Agora não</button>' +
+    '<button class="btn-primary" style="flex:1;" onclick="document.getElementById(\'oferta-pro-modal\').classList.remove(\'open\'); solicitarPlanoEssencial()">Quero o plano Pro</button></div></div>';
+  m.classList.add('open');
+}
 async function pedirAvaliacaoPro(oppId){
-  if(!exigePro('Pedir a avaliação da Transformare')) return;
   const o = oportunidades.find(x=>x.id===oppId);
   const nome = (userProfile && userProfile.nome) || '';
   const contato = (userProfile && (userProfile.whatsapp || userProfile.email)) || '';
@@ -8904,12 +8916,13 @@ async function pedirAvaliacaoPro(oppId){
   const { error } = await _sb.from('solicitacoes_avaliacao_indice').insert({
     edital_id: oppId >= 900000 ? oppId - 900000 : null,
     edital_nome: o ? o.edital : null, orgao: o ? o.orgao : null,
-    nome, contato, mensagem: 'Pedido de assinante Pro (botão "Me interessei")',
+    nome, contato, mensagem: ehPro() ? 'Pedido de assinante Pro (botão "Me interessei")' : 'Pedido de usuário sem plano Pro (botão "Me interessei")',
   });
   if(error){ toast('Não foi possível enviar agora. Tente novamente.'); return; }
   _marcarPedidoAvaliacao(oppId);
-  toast('Pedido enviado! Avisaremos quando a avaliação estiver pronta.');
+  toast(ehPro() ? 'Pedido enviado! Avisaremos quando a avaliação estiver pronta.' : 'Interesse registrado!');
   openDetalhe(oppId);
+  if(!ehPro()) ofertaProAvaliacao();
 }
 async function submitSolicitarIndice(){
   const nome = document.getElementById('solicitar-indice-nome').value.trim();
@@ -8923,13 +8936,14 @@ async function submitSolicitarIndice(){
       edital_id: (_solicitarIndiceOppId && _solicitarIndiceOppId >= 900000) ? _solicitarIndiceOppId - 900000 : (_solicitarIndiceOppId || null),
       edital_nome: o ? o.edital : null,
       orgao: o ? o.orgao : null,
-      nome, contato, mensagem: mensagem || null,
+      nome, contato, mensagem: ((ehPro() ? '' : '[sem plano Pro] ') + (mensagem || '')).trim() || null,
     });
     if(error){ toast('Não foi possível enviar agora. Tente novamente.'); return; }
   }
   closeModal('solicitar-indice-modal');
   if(_solicitarIndiceOppId) _marcarPedidoAvaliacao(_solicitarIndiceOppId);
-  toast('Solicitação enviada! Avisaremos quando a avaliação estiver pronta.');
+  toast(ehPro() ? 'Solicitação enviada! Avisaremos quando a avaliação estiver pronta.' : 'Interesse registrado!');
+  if(!ehPro()) ofertaProAvaliacao();
 }
 
 function classificarLead(tipo, doc, urgencia){
