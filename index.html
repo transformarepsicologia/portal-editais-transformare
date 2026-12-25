@@ -2213,6 +2213,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
   <div class="page-head"><span class="eyebrow">Área administrativa</span><h2>Painel administrativo</h2></div>
   <div style="display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap;">
     <button class="btn-ghost" onclick="adminRequestOwnPasswordReset()">Redefinir minha senha</button>
+    <button class="btn-ghost" onclick="adminMfaAtivar()">Ativar verificação em duas etapas</button>
     <button class="btn-ghost" onclick="adminLogout()">Sair do admin</button>
   </div>
   <div class="admin-flag">⚠ Área restrita — acesso exclusivo da equipe Transformare.</div>
@@ -4071,6 +4072,7 @@ async function adminLogin(){
     setAdminMsg('Este e-mail não tem permissão de administrador.');
     return;
   }
+  if(!(await adminMfaExigir())){ await _sb.auth.signOut(); setAdminMsg('Código não confirmado. Entre de novo.'); return; }
   adminAuthed = true;
   try{ radarChecarExclusao(); }catch(e){}
   carregarEditaisSupabase();
@@ -4086,6 +4088,97 @@ async function adminForgotPassword(){
   const { error } = await _sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + window.location.pathname });
   if(error){ setAdminMsg('Erro ao enviar: ' + error.message); return; }
   setAdminMsg('Se esse e-mail tiver acesso de administrador, você vai receber um link para redefinir a senha.', 'var(--teal)');
+}
+
+/* ===== Segunda verificação (código do celular) do ADM ===== */
+function mfaModal(conteudo){
+  let m = document.getElementById('mfa-modal');
+  if(!m){ m = document.createElement('div'); m.id = 'mfa-modal'; m.className = 'modal-overlay'; document.body.appendChild(m); }
+  m.innerHTML = '<div class="modal-box">' + conteudo + '</div>';
+  m.classList.add('open');
+  return m;
+}
+function mfaFechar(){ const m = document.getElementById('mfa-modal'); if(m){ m.classList.remove('open'); m.innerHTML = ''; } }
+
+async function adminMfaStatus(){
+  const { data: a } = await _sb.auth.mfa.getAuthenticatorAssuranceLevel();
+  const { data: f } = await _sb.auth.mfa.listFactors();
+  const fator = f && f.totp ? f.totp.find(x => x.status === 'verified') : null;
+  return { fator, atual: a && a.currentLevel, proximo: a && a.nextLevel, todos: (f && f.all) || [] };
+}
+
+// Pede o código de 6 dígitos. Devolve true se confirmado, false se cancelou ou errou demais.
+function adminMfaPedirCodigo(fatorId){
+  return new Promise(resolve => {
+    let erros = 0;
+    const m = mfaModal(
+      '<h3>Confirme sua identidade</h3>' +
+      '<p>Digite o código de 6 dígitos que aparece no aplicativo autenticador do seu celular.</p>' +
+      '<div class="form-row"><input type="text" id="mfa-codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" style="text-align:center; letter-spacing:6px; font-size:20px;"></div>' +
+      '<div id="mfa-msg" style="font-size:12.5px; color:var(--coral); min-height:18px; margin-bottom:8px;"></div>' +
+      '<div class="form-actions"><button class="btn-ghost" id="mfa-cancelar">Cancelar</button><button class="btn-primary" id="mfa-ok" style="flex:1;">Confirmar</button></div>');
+    const inp = m.querySelector('#mfa-codigo'), msg = m.querySelector('#mfa-msg');
+    setTimeout(() => inp.focus(), 50);
+    const confirmar = async () => {
+      const code = inp.value.replace(/\D/g, '');
+      if(code.length !== 6){ msg.textContent = 'Digite os 6 números.'; return; }
+      msg.style.color = 'var(--ink-muted)'; msg.textContent = 'Conferindo...';
+      const { error } = await _sb.auth.mfa.challengeAndVerify({ factorId: fatorId, code });
+      if(error){
+        erros++; msg.style.color = 'var(--coral)'; inp.value = '';
+        if(erros >= 5){ mfaFechar(); resolve(false); return; }
+        msg.textContent = 'Código incorreto. Tente o código novo do aplicativo.';
+        return;
+      }
+      mfaFechar(); resolve(true);
+    };
+    m.querySelector('#mfa-ok').onclick = confirmar;
+    m.querySelector('#mfa-cancelar').onclick = () => { mfaFechar(); resolve(false); };
+    inp.addEventListener('keydown', e => { if(e.key === 'Enter') confirmar(); });
+  });
+}
+
+// true = pode seguir. Sem aplicativo cadastrado, segue como hoje (a exigência no banco vem depois).
+async function adminMfaExigir(){
+  try{
+    const st = await adminMfaStatus();
+    if(st.fator && st.atual !== 'aal2') return await adminMfaPedirCodigo(st.fator.id);
+    return true;
+  }catch(e){ console.warn('MFA indisponível', e); return true; }
+}
+
+// Cadastro do aplicativo autenticador (botão no painel do ADM).
+async function adminMfaAtivar(){
+  if(!_sb) return;
+  try{
+    const st = await adminMfaStatus();
+    if(st.fator){ toast('A verificação em duas etapas já está ativa.'); return; }
+    for(const f of st.todos){ if(f.status !== 'verified'){ await _sb.auth.mfa.unenroll({ factorId: f.id }); } }
+    const { data, error } = await _sb.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Radar ADM' });
+    if(error || !data){ toast('Não foi possível iniciar: ' + (error ? error.message : 'erro')); return; }
+    const m = mfaModal(
+      '<h3>Ativar verificação em duas etapas</h3>' +
+      '<p>1) No celular, abra o aplicativo autenticador (ex.: Google Authenticator) e escolha adicionar conta.<br>2) Leia o QR code abaixo, ou digite a chave.<br>3) Digite aqui o código de 6 dígitos que aparecer.</p>' +
+      '<div style="text-align:center; background:#fff; border-radius:10px; padding:10px; margin-bottom:10px;"><img id="mfa-qr" alt="QR code" style="width:200px; height:200px;"></div>' +
+      '<div style="font-size:12px; color:var(--ink-muted); margin-bottom:12px; word-break:break-all;">Chave: <span id="mfa-chave" style="font-family:var(--font-mono); user-select:all;"></span></div>' +
+      '<div class="form-row"><input type="text" id="mfa-codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" style="text-align:center; letter-spacing:6px; font-size:20px;"></div>' +
+      '<div id="mfa-msg" style="font-size:12.5px; color:var(--coral); min-height:18px; margin-bottom:8px;"></div>' +
+      '<div class="form-actions"><button class="btn-ghost" id="mfa-cancelar">Cancelar</button><button class="btn-primary" id="mfa-ok" style="flex:1;">Ativar</button></div>');
+    m.querySelector('#mfa-qr').src = data.totp.qr_code;
+    m.querySelector('#mfa-chave').textContent = data.totp.secret;
+    const inp = m.querySelector('#mfa-codigo'), msg = m.querySelector('#mfa-msg');
+    const confirmar = async () => {
+      const code = inp.value.replace(/\D/g, '');
+      if(code.length !== 6){ msg.textContent = 'Digite os 6 números.'; return; }
+      msg.style.color = 'var(--ink-muted)'; msg.textContent = 'Conferindo...';
+      const r = await _sb.auth.mfa.challengeAndVerify({ factorId: data.id, code });
+      if(r.error){ msg.style.color = 'var(--coral)'; msg.textContent = 'Código incorreto. Tente o código novo do aplicativo.'; inp.value = ''; return; }
+      mfaFechar(); toast('Verificação em duas etapas ativada.');
+    };
+    m.querySelector('#mfa-ok').onclick = confirmar;
+    m.querySelector('#mfa-cancelar').onclick = async () => { mfaFechar(); try{ await _sb.auth.mfa.unenroll({ factorId: data.id }); }catch(e){} };
+    inp.addEventListener('keydown', e => { if(e.key === 'Enter') confirmar(); });
+  }catch(e){ toast('Erro: ' + (e && e.message ? e.message : e)); }
 }
 
 async function adminLogout(){
@@ -9955,6 +10048,7 @@ async function userLogin(){
   }
   userFails = 0; msg.textContent = '';
   document.getElementById('login-senha').value = '';
+  if(ADMIN_EMAILS.includes((data.user.email||'').toLowerCase()) && !(await adminMfaExigir())){ await _sb.auth.signOut(); msg.textContent = 'Código não confirmado. Entre de novo.'; return; }
   await carregarPerfilUsuario(data.user);
   if((data.user.email||'').toLowerCase() && ADMIN_EMAILS.includes(data.user.email.toLowerCase())){ adminAuthed = true; try{ radarChecarExclusao(); }catch(e){} carregarEditaisSupabase(); }
   await loadUserData();
@@ -16653,6 +16747,7 @@ if(_sb){
     const authUser = data && data.session ? data.session.user : null;
     if(!authUser) return;
     const email = authUser.email;
+    if(email && ADMIN_EMAILS.includes(email.toLowerCase()) && !(await adminMfaExigir())){ await _sb.auth.signOut(); return; }
     if(email && ADMIN_EMAILS.includes(email.toLowerCase())){ adminAuthed = true; try{ radarChecarExclusao(); }catch(e){} carregarEditaisSupabase(); }
     await carregarPerfilUsuario(authUser);
     await loadUserData();
