@@ -656,6 +656,10 @@ html[data-theme="light"] .op-meta{color:var(--teal-deep);}
 .form-actions{margin-top:20px; display:flex; gap:10px;}
 .two-col{display:grid; grid-template-columns:1fr 1fr; gap:12px;}
 .chip-select{display:flex; gap:7px; flex-wrap:wrap; width:100%; max-width:100%;}
+.conv-pill{display:inline-block; font-size:11.5px; border-radius:6px; padding:2px 8px; margin:0 6px 6px 0; background:var(--border); color:var(--ink);}
+.conv-pill.cat-suplementar{background:var(--teal-deep); color:#0E1A2B;}
+.conv-pill.cat-privada{background:var(--violet); color:#0E1A2B;}
+.conv-rot{color:var(--amber); font-size:11.5px;}
 .sobre-cta-wrap{margin:28px 0 0; text-align:center;}
 .sobre-cta{display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:46px; padding:12px 26px; border:1px solid var(--teal); border-radius:999px; color:var(--teal); font-size:14.5px; font-weight:600; line-height:1.2; text-decoration:none;}
 .sobre-cta:hover{background:rgba(47,217,196,0.12);}
@@ -2232,6 +2236,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
     <button class="admin-tab" data-tab="consultoria" onclick="adminTab('consultoria')">Consultoria</button>
     <button class="admin-tab" data-tab="aae" onclick="adminTab('aae')">Aderência (AAE)</button>
     <button class="admin-tab" data-tab="deh" onclick="adminTab('deh')">DEH 2.0</button>
+    <button class="admin-tab" data-tab="convenios" onclick="adminTab('convenios')">Convênios</button>
     <button class="admin-tab" data-tab="config" onclick="adminTab('config')">Configurações</button>
   </div>
 
@@ -2619,6 +2624,20 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
     <div class="section-title" style="font-size:17px; margin-top:4px;">Pregões monitorados para clientes</div>
     <p class="section-sub">Cada monitor busca, todos os dias, pregões <strong>abertos</strong> no PNCP que contenham as palavras-chave, sem IA e fora do catálogo público. A cliente vê só os dela em "Minha conta → Meus pregões"; você acompanha tudo aqui.</p>
     <div id="pregoes-admin"></div>
+  </div>
+
+  <div class="admin-tabpanel" id="admin-tab-convenios">
+    <div class="section-title" style="font-size:17px; margin-top:4px;">Convênios e credenciamentos fora do PNCP</div>
+    <p class="section-sub">Cadastre aqui operadoras, autogestões, seguradoras, caixas, Sistema S e outras instituições. Só <strong>Canal identificado</strong> e <strong>Aberto</strong> aparecem para os usuários, e só para quem tiver acesso (nesta fase, as contas teste).</p>
+    <div id="conv-adm-lista-wrap">
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+        <button class="btn-primary" onclick="convAdmNova()">Cadastrar nova oportunidade</button>
+        <select id="cv-f-cat" onchange="convAdmListaRender()"><option value="">Todas as categorias</option><option value="suplementar">Saúde suplementar</option><option value="privada">Instituições e redes privadas</option><option value="publico">Credenciamento público</option></select>
+        <select id="cv-f-sit" onchange="convAdmListaRender()"><option value="">Todas as situações</option><option value="mapeada">Mapeada</option><option value="canal_identificado">Canal identificado</option><option value="aberto">Aberto</option><option value="suspenso">Suspenso</option><option value="encerrado">Encerrado</option></select>
+      </div>
+      <div id="conv-adm-lista"></div>
+    </div>
+    <div id="conv-adm-form" style="display:none;"></div>
   </div>
 
   <div class="admin-tabpanel" id="admin-tab-pca">
@@ -3747,6 +3766,7 @@ function situacaoParaSalvar(o){
   return situacaoExibida({...o, situacao:'Aberto'});
 }
 function situacaoExibida(o){
+  if(o.ehConvenio) return o.situacao || '';
   let s = o.situacao || '';
   s = SITUACAO_PNCP[String(s).trim().toLowerCase()] || s;
   if(['Em análise','Retificado','Suspenso','Revogado','Anulado','Excluído do PNCP'].includes(s)) return s;
@@ -4025,7 +4045,7 @@ function afPrazoIndetMudou(semLimpar){
   inp.placeholder = ck.checked ? 'Sem data de encerramento' : 'dd/mm/aaaa';
 }
 function prazoCurtoDemais(o){
-  if(o.ehPregao) return false;   // pregão fecha em poucos dias: não esconder
+  if(o.ehPregao || o.ehConvenio) return false;   // pregão fecha em poucos dias; convênio tem fluxo próprio: não esconder
   const d = parseDate(o.prazo);
   if(isNaN(d.getTime())) return false; // sem prazo informado: continua visível
   const h0 = new Date(); h0.setHours(0,0,0,0);
@@ -4567,6 +4587,7 @@ function opAlternarObjeto(btn){
   btn.textContent = aberto ? 'Recolher texto ▴' : 'Ver texto completo ▾';
 }
 function renderCard(o){
+  if(o.ehConvenio) return renderCardConvenio(o);
   const div = document.createElement('div');
   div.className = 'op-card' + (o.ehPregao ? ' pregao' : '');
   div.onclick = (e) => { if(e.target.closest('.fav-btn') || e.target.closest('.compare-btn') || e.target.closest('.wa-btn') || e.target.closest('.btn-editar-adm') || e.target.closest('.op-mais')) return; openDetalhe(o.id); };
@@ -6733,7 +6754,7 @@ function populateSelects(){
   const fu = document.getElementById('f-uf');
   const ufAtual = fu.value;
   fu.querySelectorAll('option:not([value=""])').forEach(o=>o.remove());
-  const ufsPresentes = valoresPresentesEmOportunidades(o=>o.uf);
+  const ufsPresentes = valoresPresentesEmOportunidades(o=>(o.ehConvenio && o.ufs && o.ufs.length) ? o.ufs : o.uf);
   const ufsOrdenadas = UFS.filter(u=>ufsPresentes.has(u.sigla));
   fu.insertAdjacentHTML('beforeend', ufsOrdenadas.map(u=>`<option value="${u.sigla}">${u.sigla} — ${u.nome}</option>`).join(''));
   if(fu._sel){ fu._sel = fu._sel.filter(u=>ufsPresentes.has(u)); fu._msRefresh && fu._msRefresh(); }
@@ -6880,7 +6901,7 @@ function applyFilters(){
     if(mod.length && !modalidadesEfetivas(o.modalidade).some(x=>mod.includes(x))) return false;
     if(abr.length && !abr.includes(o.abrangencia)) return false;
     if(pub.length && !pub.some(p=>(o.aceitaContratacao||[]).includes(p))) return false;
-    if(uf.length && !uf.includes(o.uf)) return false;
+    if(uf.length && !(o.ehConvenio ? convCasaUF(o, uf) : uf.includes(o.uf))) return false;
     if(org && o.orgao !== org) return false;
     if(sit.length && !sit.includes(situacaoExibida(o))) return false;
     if(filtroSomenteComIndice){
@@ -6896,6 +6917,8 @@ function applyFilters(){
     return true;
   });
 
+  // Convênios entram misturados na ordem de chegada (os editais já vêm do mais novo para o mais antigo).
+  if(!sort && filtradas.some(o=>o.ehConvenio)) filtradas = [...filtradas].sort((x,y)=>String(y.criadoEmISO||'').localeCompare(String(x.criadoEmISO||'')));
   if(sort === 'prazo') filtradas = [...filtradas].sort(cmpPrazo);
   else if(sort === 'indice') filtradas = [...filtradas].sort((a,b)=>b.indice-a.indice);
   else if(sort === 'recentes') filtradas = [...filtradas].sort((a,b)=>parseDate(b.publicacao)-parseDate(a.publicacao));
@@ -7117,6 +7140,7 @@ function openDetalhe(id){
   currentDetailId = id;
   const o = oportunidades.find(x=>x.id===id);
   if(!o || !visivelAoCliente(o)){ toast('Este edital não está disponível no momento.'); nav('editais'); return; }
+  if(o.ehConvenio){ openDetalheConvenio(o); return; }
   if(!window._reabrindo) registrarEvento('abrir', o);
   marcarVistoSino(id);
   const isFav = favoritos.has(id);
@@ -9926,6 +9950,7 @@ async function carregarPerfilUsuario(authUser){
   userProfile.escolaridade = normEscolaridade(userProfile.escolaridade);
   renderQuickChips();
   anexarPregoes();
+  anexarConvenios();
   reabrirDetalheRapido();
   if(userProfile.plano === 'essencial') carregarEditaisSupabase();
 }
@@ -10529,7 +10554,7 @@ async function adminDelete(id){
   }
   oportunidades = oportunidades.filter(o=>o.id!==id);
   favoritos.delete(id);
-  storeSet('oportunidades', oportunidades.filter(o=>!o.ehPregao));
+  storeSet('oportunidades', oportunidades.filter(o=>!o.ehPregao && !o.ehConvenio));
   toast('Edital excluído' + (id >= 900000 ? ' do catálogo (uma cópia fica guardada no banco)' : ''));
   if(document.getElementById('admin-form-modal').classList.contains('open')) closeAdminForm();
   if(document.getElementById('view-detalhe').classList.contains('active')) nav('editais');
@@ -12175,7 +12200,7 @@ async function saveAdminForm(){
     oportunidades.push({ id:newId, ...data });
     idSalvo = newId;
   }
-  storeSet('oportunidades', oportunidades.filter(o=>!o.ehPregao));
+  storeSet('oportunidades', oportunidades.filter(o=>!o.ehPregao && !o.ehConvenio));
 
   if(ehEditalReal && _sb){
     // Edital real (catálogo publicado via Supabase) — grava de verdade no banco,
@@ -15537,6 +15562,7 @@ function adminTab(nome){
   if(nome==='consultoria') consCarregar();
   if(nome==='pca') pcaCarregar();
   if(nome==='pregoes') pregoesAdminCarregar();
+  if(nome==='convenios') convAdmCarregar();
   if(nome==='dashboard') dashCarregar();
   if(nome==='triagem' && typeof carregarAnalisesProntas === 'function') carregarAnalisesProntas();
   document.querySelectorAll('#admin-tabs .admin-tab').forEach(b=>b.classList.toggle('active', b.dataset.tab === nome));
@@ -15793,7 +15819,7 @@ async function _gravarProblema(id, descricao){
   }
   o.problemaDescricao = descricao || '';
   o.problemaEm = descricao ? formatarDataBR(agora.toISOString().slice(0,10)) : '';
-  if(id < 900000) storeSet('oportunidades', oportunidades.filter(o=>!o.ehPregao));
+  if(id < 900000) storeSet('oportunidades', oportunidades.filter(o=>!o.ehPregao && !o.ehConvenio));
   return true;
 }
 async function confirmarProblema(){
@@ -15842,7 +15868,7 @@ async function confirmarPrazoEdital(id){
   const o = oportunidades.find(x=>x.id===id); if(!o) return;
   if(!confirm(`Confirmar que o prazo ${o.prazo} do edital ${o.edital} está correto?`)) return;
   o.prazoConfirmado = true;
-  storeSet('oportunidades', oportunidades.filter(o=>!o.ehPregao));
+  storeSet('oportunidades', oportunidades.filter(o=>!o.ehPregao && !o.ehConvenio));
   if(_sb && id >= 900000){
     const { data, error } = await _sb.from('editais').update({ prazo_confirmado:true }).eq('id', id-900000).select('id');
     if(error || !data || !data.length){ toast('Confirmado só neste navegador — não gravou no banco' + (error ? ' ('+error.message+')' : '')); }
@@ -17131,6 +17157,451 @@ async function lerCacheEstaticoEditais(){
   }catch(e){ return null; }
 }
 
+/* ===================== CONVÊNIOS (oportunidades fora do PNCP, cadastradas pelo ADM) ===================== */
+const CONV_ID_BASE = 5000000;   // faixa própria: não se mistura com os editais do PNCP (900000+) nem com os pregões (1200000+)
+const CONV_AVISO = 'Informações obtidas em fontes públicas. A citação não indica parceria, e o Radar não garante credenciamento.';
+const CONV_CAT = { suplementar:'Saúde suplementar', privada:'Instituições e redes privadas', publico:'Credenciamento público' };
+const CONV_SIT = { mapeada:'Mapeada', canal_identificado:'Canal identificado', aberto:'Aberto', suspenso:'Suspenso', encerrado:'Encerrado' };
+const CONV_QUEM = { pf:'Pessoa física', pj:'Pessoa jurídica', ambos:'PF e PJ', nao_informado:'Não informado' };
+const CONV_MOD = { presencial:'Presencial', online:'Online', hibrido:'Presencial e online', nao_informado:'Não informado' };
+const CONV_ABR = { nacional:'Nacional', estadual:'Estadual', regional:'Regional', municipal:'Municipal' };
+const CONV_PUBLICOS = { pf:['Pessoa Física (PF)'], pj:['Pessoa Jurídica (PJ)'], ambos:['Pessoa Física (PF)','Pessoa Jurídica (PJ)'] };
+
+function convLogoUrl(path){
+  if(!path || !_sb) return '';
+  try{ return _sb.storage.from('convenios-logos').getPublicUrl(path).data.publicUrl || ''; }catch(e){ return ''; }
+}
+function convLocalTxt(o){
+  if(o.abrangencia === 'Nacional' && !(o.ufs||[]).length) return 'Nacional';
+  const l = (o.ufs||[]).join(', ');
+  return o.cidade ? (o.cidade + (l ? ' / ' + l : '')) : (l || o.abrangencia || '—');
+}
+// Transforma a linha do banco no mesmo formato dos editais, para a lista e os filtros funcionarem sem mudar.
+function convMapear(r){
+  const ufs = r.ufs || [];
+  const docs = r.documentos || [];
+  return {
+    id: CONV_ID_BASE + r.id, ehConvenio:true, convId:r.id,
+    edital: r.titulo, orgao: r.instituicao,
+    uf: ufs.length === 1 ? ufs[0] : '—', ufs, cidade: (r.cidades||[]).join(', '),
+    tipo: CONV_CAT[r.categoria] || r.categoria, tipoInst: r.tipo_instituicao, categoria: r.categoria,
+    profissoes: (r.profissoes||[]).map(limparNomeProf).filter(Boolean),
+    modalidade: CONV_MOD[r.modalidade] || 'Não informado',
+    abrangencia: CONV_ABR[r.abrangencia] || '',
+    aceitaContratacao: CONV_PUBLICOS[r.quem_pode] || [], quemPode: CONV_QUEM[r.quem_pode] || 'Não informado',
+    situacao: CONV_SIT[r.situacao] || 'Mapeada', situacaoChave: r.situacao,
+    objeto: r.descricao || '', objetoBruto: r.descricao || '',
+    prazo: r.prazo_indeterminado ? 'Indeterminado' : (r.inscricao_fim ? formatarDataBR(r.inscricao_fim) : 'Não informado'),
+    prazoIndeterminado: !!r.prazo_indeterminado, prazoConfirmado: false,
+    abertura: r.inscricao_inicio ? formatarDataBR(r.inscricao_inicio) : null,
+    publicacao: r.publicacao ? formatarDataBR(r.publicacao) : 'Não informado',
+    criadoEmISO: r.criado_em || null,
+    indice: r.indice == null ? null : Number(r.indice), temIndice: r.indice != null,
+    indiceLabel: r.indice == null ? null : (r.indice >= 4 ? 'Alta oportunidade' : r.indice >= 3 ? 'Oportunidade moderada' : 'Baixa oportunidade'),
+    verificadoEm: r.verificado_em ? formatarDataBR(r.verificado_em) : '', verificadoEmISO: r.verificado_em || '',
+    numeroProcesso: r.numero_processo || '', requisitosTxt: r.requisitos || '', observacoes: r.observacoes || '',
+    remuneracaoTxt: r.remuneracao || '', valorSessao: r.valor_sessao || '',
+    documentos: docs, documentosPadrao: false,
+    urlOficial: r.url_oficial, urlInscricao: r.url_inscricao || '', urlEdital: r.url_oficial, urlPncp: '',
+    parceiro: !!r.parceiro && !!r.logo_autorizada, logoUrl: (r.parceiro && r.logo_autorizada) ? convLogoUrl(r.logo_path) : '',
+    problemaDescricao:'', remuneracao:[], movimentacoes:[], linksDocs:{}, perguntas:[], aceitaContratacaoTxt:'',
+    valorAtendimento: r.valor_sessao || 'Não informado', valorMensal:'Não informado', valorHora:'Não informado',
+    volume:'Não informado', valorMaximo:'Não informado', requisitos: r.requisitos || '', pontosPositivos:'', pontosAtencao:''
+  };
+}
+function convCasaUF(o, sel){
+  if(!(o.ufs||[]).length) return o.abrangencia === 'Nacional';
+  return o.ufs.some(u=>sel.includes(u));
+}
+// Quem tem acesso é decidido pelo banco: a lista só devolve convênios para o ADM e para quem a regra liberar.
+async function anexarConvenios(){
+  const tinha = oportunidades.some(o=>o.ehConvenio);
+  oportunidades = oportunidades.filter(o=>!o.ehConvenio);
+  let novos = [];
+  if(_sb && (userProfile || adminAuthed)){
+    try{
+      const { data, error } = await _sb.from('convenios').select('*').eq('publicado', true).neq('situacao','mapeada').order('atualizado_em', {ascending:false}).limit(1000);
+      if(!error) novos = (data||[]).map(convMapear);
+    }catch(e){}
+  }
+  oportunidades = [...oportunidades, ...novos];
+  if(tinha || novos.length){ populateSelects(); applyFilters(); }
+}
+function renderCardConvenio(o){
+  const div = document.createElement('div');
+  div.className = 'op-card';
+  div.onclick = ()=>openDetalhe(o.id);
+  const resumo = (o.objeto||'').length > 200 ? o.objeto.slice(0,200).trim() + '…' : (o.objeto||'');
+  div.innerHTML = `
+    <div class="op-card-top">
+      <div style="flex:1; min-width:220px;">
+        <div>${o.logoUrl ? `<img src="${esc(o.logoUrl)}" alt="" style="height:26px; max-width:90px; object-fit:contain; vertical-align:middle; margin-right:8px; background:#fff; border-radius:6px; padding:2px;">` : ''}<span class="conv-pill cat-${esc(o.categoria)}">${esc(o.tipo)}</span><span class="conv-pill">${esc(o.tipoInst)}</span></div>
+        <div class="op-orgao">${esc(o.orgao)}</div>
+        <div class="op-meta">${esc(o.edital)}</div>
+        ${resumo ? `<div class="op-title">${esc(resumo)}</div>` : ''}
+        <div class="op-tags">
+          ${profTagsResumo(o.profissoes,4)}
+          ${modalidadesEfetivas(o.modalidade).map(m=>`<span class="tag">${esc(m)}</span>`).join('')}
+          <span class="tag">${esc(convLocalTxt(o))}</span>
+          <span class="tag">${esc(o.quemPode)}</span>
+        </div>
+        ${o.valorSessao ? `<div class="op-meta" style="margin-top:6px;"><span class="conv-rot">Valor por sessão</span> ${esc(o.valorSessao)}</div>` : ''}
+        ${o.verificadoEm ? `<div class="conv-rot" style="margin-top:8px;">Verificado em ${esc(o.verificadoEm)}</div>` : ''}
+      </div>
+      <div class="op-right">
+        <span class="badge ${badgeClass(o.situacao)}">${esc(o.situacao)}</span>
+        ${(o.indice != null && ehPro()) ? scoreMini(o.indice, o.indiceLabel) : ''}
+      </div>
+    </div>`;
+  return div;
+}
+function openDetalheConvenio(o){
+  currentDetailId = o.id;
+  const el = document.getElementById('detalhe-content');
+  const linha = (rot, v) => v ? `<div style="margin:0 0 12px;"><div class="conv-rot">${rot}</div><div style="font-size:14.5px;">${v}</div></div>` : '';
+  const docs = (o.documentos||[]).length ? `<ul style="margin:6px 0 0; padding-left:20px;">${o.documentos.map(d=>`<li style="margin:3px 0;">${esc(d)}</li>`).join('')}</ul>` : '';
+  const ajudaTipo = 'Quero ajuda para realizar a inscrição';
+  el.innerHTML = `
+    <div style="max-width:780px; margin:0 auto;">
+      <div class="detail-head">
+        <div>${o.logoUrl ? `<img src="${esc(o.logoUrl)}" alt="" style="height:34px; max-width:120px; object-fit:contain; vertical-align:middle; margin-right:10px; background:#fff; border-radius:6px; padding:3px;">` : ''}<span class="conv-pill cat-${esc(o.categoria)}">${esc(o.tipo)}</span><span class="conv-pill">${esc(o.tipoInst)}</span></div>
+        <h3 style="margin:6px 0 4px;">${esc(o.orgao)}</h3>
+        <div class="op-meta">${esc(o.edital)}${o.numeroProcesso ? ' · ' + esc(o.numeroProcesso) : ''}</div>
+        <div class="op-tags" style="margin-top:12px;">
+          <span class="badge ${badgeClass(o.situacao)}">${esc(o.situacao)}</span>
+          ${o.verificadoEm ? `<span class="conv-rot">Verificado em ${esc(o.verificadoEm)}</span>` : ''}
+        </div>
+      </div>
+      <div class="panel">
+        ${o.objeto ? `<p style="margin:0 0 14px; line-height:1.55;">${esc(o.objeto)}</p>` : ''}
+        ${linha('Profissões', esc(o.profissoes.join(', ')))}
+        ${linha('Quem pode participar', esc(o.quemPode))}
+        ${linha('Atendimento', esc(modalidadesEfetivas(o.modalidade).join(' e ')) + ' · ' + esc(convLocalTxt(o)))}
+        ${linha('Prazo', o.prazoIndeterminado ? 'Fluxo contínuo (sem prazo final)' : (o.prazo !== 'Não informado' ? esc((o.abertura ? 'De ' + o.abertura + ' até ' : 'Até ') + o.prazo) : ''))}
+        ${linha('Valor por sessão', esc(o.valorSessao))}
+        ${linha('Remuneração ou forma de pagamento', esc(o.remuneracaoTxt))}
+        ${linha('Requisitos principais', esc(o.requisitosTxt))}
+        ${(o.documentos||[]).length ? `<div style="margin:0 0 12px;"><div class="conv-rot">Documentos pedidos</div>${docs}</div>` : ''}
+        ${linha('Observações', esc(o.observacoes))}
+      </div>
+      <div class="panel">
+        <div class="btn-row" style="display:flex; gap:10px; flex-wrap:wrap;">
+          <a class="official-link" style="text-align:center; flex:1 1 220px; text-decoration:none;" href="${esc(o.urlOficial)}" target="_blank" rel="noopener">Abrir site oficial</a>
+          ${o.urlInscricao ? `<a class="btn-ghost" style="text-align:center; flex:1 1 220px; text-decoration:none;" href="${esc(o.urlInscricao)}" target="_blank" rel="noopener">Ir para a inscrição</a>` : ''}
+          <button class="btn-ghost" style="flex:1 1 220px;" onclick="openLeadModal(${o.id},'detalhe_convenio','${ajudaTipo}')">Quero ajuda da Transformare</button>
+        </div>
+      </div>
+      <p style="font-size:12px; color:var(--ink-dim); margin:12px 4px 0;">${esc(CONV_AVISO)}</p>
+    </div>`;
+  nav('detalhe');
+}
+
+/* ---------- Painel ADM: Convênios ---------- */
+let _convAdm = [];       // linhas do banco (todas, inclusive rascunhos e mapeadas)
+let _convAdmEdit = null; // linha em edição (ou {} para nova)
+async function convAdmCarregar(){
+  const box = document.getElementById('conv-adm-lista'); if(!box || !_sb) return;
+  box.innerHTML = '<div class="empty-state">Carregando…</div>';
+  const { data, error } = await _sb.from('convenios').select('*').order('atualizado_em', {ascending:false}).limit(1000);
+  if(error){ box.innerHTML = '<div class="empty-state">Não foi possível carregar os convênios. Confira se você entrou com o código de 6 dígitos.</div>'; return; }
+  _convAdm = data || [];
+  convAdmListaRender();
+}
+function convAdmListaRender(){
+  const box = document.getElementById('conv-adm-lista'); if(!box) return;
+  const fc = (document.getElementById('cv-f-cat')||{}).value || '';
+  const fs = (document.getElementById('cv-f-sit')||{}).value || '';
+  const hoje = Date.now();
+  const itens = _convAdm.filter(r=>(!fc || r.categoria === fc) && (!fs || r.situacao === fs));
+  if(!itens.length){ box.innerHTML = '<div class="empty-state">' + (_convAdm.length ? 'Nenhum convênio com esses filtros.' : 'Nenhuma oportunidade cadastrada ainda. Toque em "Cadastrar nova oportunidade".') + '</div>'; return; }
+  box.innerHTML = itens.map(r=>{
+    const dias = r.verificado_em ? Math.floor((hoje - new Date(r.verificado_em + 'T00:00:00').getTime())/86400000) : null;
+    const velha = dias != null && dias > 90;
+    return `<div class="panel" style="margin-bottom:10px;">
+      <div><span class="conv-pill cat-${esc(r.categoria)}">${esc(CONV_CAT[r.categoria]||r.categoria)}</span><span class="conv-pill">${esc(r.tipo_instituicao)}</span><span class="conv-pill" style="background:${r.publicado ? 'var(--teal-deep)' : 'var(--gray)'}; color:#0E1A2B;">${r.publicado ? 'Publicado' : 'Rascunho'}</span></div>
+      <div style="font-weight:600; margin-top:4px;">${esc(r.instituicao)}</div>
+      <div class="op-meta">${esc(r.titulo)}</div>
+      <div class="op-tags" style="margin-top:6px;"><span class="badge ${badgeClass(CONV_SIT[r.situacao])}">${esc(CONV_SIT[r.situacao]||r.situacao)}</span>
+        <span class="tag">${esc((r.profissoes||[]).join(', '))}</span></div>
+      <div class="conv-rot" style="margin-top:6px;${velha ? ' color:var(--coral);' : ''}">Verificado em ${esc(formatarDataBR(r.verificado_em))}${velha ? ' · verificação antiga, vale conferir de novo' : ''}</div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+        <button class="btn-ghost" style="font-size:12.5px; padding:6px 12px;" onclick="convAdmAbrir(${r.id})">Editar</button>
+        <button class="btn-ghost" style="font-size:12.5px; padding:6px 12px;" onclick="convAdmPublicar(${r.id}, ${r.publicado ? 'false' : 'true'})">${r.publicado ? 'Tirar do ar' : 'Publicar'}</button>
+        <button class="btn-ghost" style="font-size:12.5px; padding:6px 12px;" onclick="convAdmAtualizarVerificacao(${r.id})">Verificado hoje</button>
+        <button class="btn-ghost" style="font-size:12.5px; padding:6px 12px; color:var(--coral);" onclick="convAdmExcluir(${r.id})">Excluir</button>
+      </div></div>`;
+  }).join('');
+}
+async function convAdmPublicar(id, valor){
+  const { error } = await _sb.from('convenios').update({ publicado: valor }).eq('id', id);
+  if(error){ toast('Não consegui atualizar: ' + error.message); return; }
+  toast(valor ? 'Publicado. As contas com acesso já podem ver.' : 'Tirado do ar.');
+  convAdmCarregar(); anexarConvenios();
+}
+async function convAdmAtualizarVerificacao(id){
+  const hoje = new Date(); const iso = hoje.getFullYear() + '-' + String(hoje.getMonth()+1).padStart(2,'0') + '-' + String(hoje.getDate()).padStart(2,'0');
+  const { error } = await _sb.from('convenios').update({ verificado_em: iso }).eq('id', id);
+  if(error){ toast('Não consegui atualizar: ' + error.message); return; }
+  toast('Data da verificação atualizada para hoje.');
+  convAdmCarregar(); anexarConvenios();
+}
+async function convAdmExcluir(id){
+  const r = _convAdm.find(x=>x.id === id); if(!r) return;
+  if(!confirm('Excluir "' + r.instituicao + ' — ' + r.titulo + '"? Isso não pode ser desfeito.')) return;
+  const { error } = await _sb.from('convenios').delete().eq('id', id);
+  if(error){ toast('Não consegui excluir: ' + error.message); return; }
+  if(r.logo_path){ try{ await _sb.storage.from('convenios-logos').remove([r.logo_path]); }catch(e){} }
+  toast('Excluído.');
+  convAdmCarregar(); anexarConvenios();
+}
+function _cvChipsUm(grupo, lista, atual){
+  return `<div class="chip-select" data-cv="${grupo}">${Object.entries(lista).map(([v,t])=>`<div class="chip-opt${atual === v ? ' selected' : ''}" data-v="${v}" onclick="convEscolherUm(this)">${esc(t)}</div>`).join('')}</div>`;
+}
+function convEscolherUm(el){
+  const ja = el.classList.contains('selected');
+  el.parentNode.querySelectorAll('.chip-opt').forEach(x=>x.classList.remove('selected'));
+  if(!ja || el.parentNode.dataset.cv === 'categoria') el.classList.add('selected');
+  if(el.parentNode.dataset.cv === 'parceiro') convAdmLogoMostrar();
+}
+function convAdmLogoMostrar(){
+  const sim = document.querySelector('#conv-adm-form [data-cv="parceiro"] .selected');
+  const box = document.getElementById('cv-logo-box'); if(box) box.style.display = (sim && sim.dataset.v === 'sim') ? '' : 'none';
+}
+function _cvLinha(rotulo, html, dica){
+  return `<div class="form-row"><label>${rotulo}</label>${html}${dica ? `<div style="font-size:11.5px; color:var(--ink-dim); margin-top:3px;">${dica}</div>` : ''}</div>`;
+}
+function convAdmNova(){ convAdmAbrirForm({}, {}); }
+async function convAdmAbrir(id){
+  const r = _convAdm.find(x=>x.id === id); if(!r) return;
+  let internos = {};
+  try{ const { data } = await _sb.from('convenios_internos').select('*').eq('convenio_id', id).maybeSingle(); internos = data || {}; }catch(e){}
+  convAdmAbrirForm(r, internos);
+}
+function convAdmAbrirForm(r, i){
+  _convAdmEdit = r;
+  const novo = !r.id;
+  const hoje = new Date(); const hojeIso = hoje.getFullYear() + '-' + String(hoje.getMonth()+1).padStart(2,'0') + '-' + String(hoje.getDate()).padStart(2,'0');
+  const profsSel = new Set((r.profissoes||[]).map(profNorm));
+  const profs = profissoesAtivasNomes().slice().sort((a,b)=>a.localeCompare(b,'pt-BR'));
+  (r.profissoes||[]).forEach(p=>{ if(!profs.some(x=>profNorm(x) === profNorm(p))) profs.push(p); });
+  const ufsSel = new Set(r.ufs||[]);
+  const tiposUsados = [...new Set(_convAdm.map(x=>x.tipo_instituicao).filter(Boolean))];
+  const inp = (id, v, ph, tipo) => `<input type="${tipo||'text'}" id="${id}" value="${esc(v||'')}" placeholder="${esc(ph||'')}">`;
+  const area = (id, v, ph, h) => `<textarea id="${id}" rows="${h||3}" placeholder="${esc(ph||'')}">${esc(v||'')}</textarea>`;
+  const box = document.getElementById('conv-adm-form');
+  box.innerHTML = `
+    <div class="panel" style="border:1px solid var(--teal);">
+      <div class="section-title" style="font-size:17px; margin:0 0 10px;">${novo ? 'Cadastrar nova oportunidade' : 'Editar oportunidade'}</div>
+      <div style="border:1px dashed var(--teal); border-radius:10px; padding:12px; margin-bottom:14px;">
+        <div style="font-size:13px; margin-bottom:8px;">Tem o link ou o PDF? Copie o pedido, cole na análise junto com o link ou o anexo, e cole a resposta aqui. Os campos são preenchidos e você confere antes de salvar.</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;"><button type="button" class="btn-primary" style="padding:8px 14px; font-size:13px;" onclick="convCopiarPedido()">Copiar pedido de análise</button></div>
+        <textarea id="cv-resp" rows="3" placeholder="Cole aqui a resposta da análise"></textarea>
+        <button type="button" class="btn-ghost" style="margin-top:8px; font-size:13px;" onclick="convAplicarResposta()">Preencher os campos</button>
+      </div>
+      <div class="section-title" style="font-size:15px; margin:6px 0;">Identificação</div>
+      ${_cvLinha('Título da oportunidade *', inp('cv-titulo', r.titulo, 'Ex.: credenciamento de psicólogos'))}
+      ${_cvLinha('Instituição responsável *', inp('cv-instituicao', r.instituicao, 'Nome da instituição'))}
+      ${_cvLinha('Categoria principal *', _cvChipsUm('categoria', CONV_CAT, r.categoria))}
+      ${_cvLinha('Tipo de instituição *', inp('cv-tipo', r.tipo_instituicao, 'Digite (ex.: Operadora, Autogestão, Sistema S)').replace('<input ', '<input list="cv-tipos" autocomplete="off" ') + `<datalist id="cv-tipos">${tiposUsados.map(t=>`<option value="${esc(t)}">`).join('')}</datalist>`)}
+      ${_cvLinha('Profissões contempladas * <span style="font-weight:400; color:var(--ink-dim);">(lista dos Cadastros auxiliares)</span>', `<div class="chip-select" data-cv="profissoes" style="max-height:230px; overflow-y:auto; padding:2px;">${profs.map(p=>`<div class="chip-opt${profsSel.has(profNorm(p)) ? ' selected' : ''}" data-v="${esc(p)}" onclick="this.classList.toggle('selected')">${esc(p)}</div>`).join('')}</div>`)}
+      ${_cvLinha('Descrição resumida', area('cv-desc', r.descricao, 'Em uma ou duas frases', 3))}
+      <div class="section-title" style="font-size:15px; margin:14px 0 6px;">Quem pode e como</div>
+      ${_cvLinha('Quem pode participar *', _cvChipsUm('quem', CONV_QUEM, r.quem_pode), 'Se a fonte não disser, use "Não informado".')}
+      ${_cvLinha('Atendimento *', _cvChipsUm('mod', CONV_MOD, r.modalidade))}
+      ${_cvLinha('Abrangência *', _cvChipsUm('abr', CONV_ABR, r.abrangencia))}
+      ${_cvLinha('Estados <span style="font-weight:400; color:var(--ink-dim);">(deixe em branco se for nacional)</span>', `<div class="chip-select chip-select-uf" data-cv="ufs">${UFS.map(u=>`<div class="chip-opt${ufsSel.has(u.sigla) ? ' selected' : ''}" data-v="${u.sigla}" onclick="this.classList.toggle('selected')">${u.sigla}</div>`).join('')}</div>`)}
+      ${_cvLinha('Cidades', inp('cv-cidades', (r.cidades||[]).join(', '), 'Separe por vírgula (opcional)'))}
+      <div class="section-title" style="font-size:15px; margin:14px 0 6px;">Situação e fonte</div>
+      ${_cvLinha('Situação *', _cvChipsUm('sit', CONV_SIT, r.situacao || 'mapeada'), 'Mapeada = instituição identificada, sem confirmação de credenciamento aberto. Só "Canal identificado" e "Aberto" aparecem para os usuários.')}
+      ${_cvLinha('Número do edital, chamamento ou processo', inp('cv-numero', r.numero_processo, 'Se houver'))}
+      <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px;">
+        ${_cvLinha('Publicação', inp('cv-pub', r.publicacao, '', 'date'))}
+        ${_cvLinha('Início das inscrições', inp('cv-ini', r.inscricao_inicio, '', 'date'))}
+        ${_cvLinha('Fim das inscrições', inp('cv-fim', r.inscricao_fim, '', 'date'))}
+      </div>
+      <label style="display:flex; gap:8px; align-items:center; font-size:13.5px; margin:0 0 10px;"><input type="checkbox" id="cv-indet" ${r.prazo_indeterminado ? 'checked' : ''}> Prazo indeterminado ou fluxo contínuo</label>
+      ${_cvLinha('Link da fonte oficial *', inp('cv-url', r.url_oficial, 'https://'))}
+      ${_cvLinha('Link para inscrição ou cadastro de prestadores', inp('cv-urlinsc', r.url_inscricao, 'https://'))}
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        ${_cvLinha('Data da última verificação *', inp('cv-verif', r.verificado_em || hojeIso, '', 'date'))}
+        ${_cvLinha('Responsável pela verificação', inp('cv-verpor', r.verificado_por, 'Quem conferiu'))}
+      </div>
+      ${_cvLinha('Observação sobre a confirmação', inp('cv-verobs', r.obs_verificacao, 'Como você confirmou'))}
+      <div class="section-title" style="font-size:15px; margin:14px 0 6px;">Informações para o profissional</div>
+      ${_cvLinha('Requisitos principais', area('cv-req', r.requisitos, '', 3))}
+      ${_cvLinha('Documentos pedidos', area('cv-docs', (r.documentos||[]).join('\n'), 'Um por linha. Viram o checklist do usuário.', 4))}
+      ${_cvLinha('Remuneração ou forma de pagamento', inp('cv-rem', r.remuneracao, ''))}
+      ${_cvLinha('Valor por sessão', inp('cv-valor', r.valor_sessao, 'Ex.: R$ 80,00 (opcional)'))}
+      ${_cvLinha('Observações adicionais', area('cv-obs', r.observacoes, '', 2))}
+      <div class="section-title" style="font-size:15px; margin:14px 0 6px;">Parceria e logo</div>
+      ${_cvLinha('Parceiro da Transformare', _cvChipsUm('parceiro', {nao:'Não', sim:'Sim'}, r.parceiro ? 'sim' : 'nao'))}
+      <div id="cv-logo-box" style="display:${r.parceiro ? '' : 'none'};">
+        <label style="display:flex; gap:8px; align-items:center; font-size:13.5px; margin:0 0 8px;"><input type="checkbox" id="cv-autoriza" ${r.logo_autorizada ? 'checked' : ''}> Tenho autorização por escrito para usar a logo</label>
+        ${_cvLinha('Logo (PNG, JPEG ou WebP, até 512 KB)', `<input type="file" id="cv-logo" accept="image/png,image/jpeg,image/webp">`, r.logo_path ? 'Já existe uma logo salva. Escolha outra só se quiser trocar.' : '')}
+      </div>
+      <div class="section-title" style="font-size:15px; margin:14px 0 6px;">Avaliação Transformare <span style="font-weight:400; color:var(--ink-dim); font-size:12px;">(opcional)</span></div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        ${_cvLinha('Índice Transformare', `<select id="cv-indice"><option value="">Sem índice</option>${[1,2,3,4,5].map(n=>`<option value="${n}"${r.indice === n ? ' selected' : ''}>${n}</option>`).join('')}</select>`, 'Aparece para os usuários Pro.')}
+        ${_cvLinha('Prioridade (só você vê)', `<select id="cv-i-prio"><option value="">—</option>${[['alta','Alta'],['media','Média'],['baixa','Baixa']].map(([v,t])=>`<option value="${v}"${i.prioridade === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`)}
+      </div>
+      ${_cvLinha('Retorno financeiro (só você vê)', inp('cv-i-retorno', i.retorno_financeiro, ''))}
+      ${_cvLinha('Critérios de entrada (só você vê)', inp('cv-i-criterios', i.criterios_entrada, ''))}
+      ${_cvLinha('Complexidade documental (só você vê)', inp('cv-i-complex', i.complexidade_documental, ''))}
+      ${_cvLinha('Anotações (só você vê)', area('cv-i-anot', i.anotacoes, '', 2))}
+      ${_cvLinha('Publicar para os usuários', _cvChipsUm('publicado', {nao:'Rascunho', sim:'Publicado'}, r.publicado ? 'sim' : 'nao'))}
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;">
+        <button type="button" class="btn-primary" style="flex:1 1 160px;" onclick="convAdmSalvar()">Salvar</button>
+        <button type="button" class="btn-ghost" style="flex:1 1 120px;" onclick="convAdmFechar()">Cancelar</button>
+      </div>
+    </div>`;
+  document.getElementById('conv-adm-lista-wrap').style.display = 'none';
+  box.style.display = '';
+  box.scrollIntoView({behavior:'smooth', block:'start'});
+}
+function convAdmFechar(){
+  const f = document.getElementById('conv-adm-form'); f.innerHTML = ''; f.style.display = 'none';
+  document.getElementById('conv-adm-lista-wrap').style.display = '';
+  _convAdmEdit = null;
+}
+async function convAdmSalvar(){
+  const g = id => ((document.getElementById(id)||{}).value || '');
+  const um = grupo => { const e = document.querySelector('#conv-adm-form [data-cv="' + grupo + '"] .selected'); return e ? e.dataset.v : ''; };
+  const varios = grupo => [...document.querySelectorAll('#conv-adm-form [data-cv="' + grupo + '"] .selected')].map(e=>e.dataset.v);
+  const ed = _convAdmEdit || {};
+  const row = {
+    titulo: g('cv-titulo').trim(), instituicao: g('cv-instituicao').trim(), categoria: um('categoria'),
+    tipo_instituicao: g('cv-tipo').trim(), profissoes: varios('profissoes'), quem_pode: um('quem'), modalidade: um('mod'),
+    abrangencia: um('abr'), ufs: varios('ufs'), cidades: g('cv-cidades').split(/[,;]+/).map(s=>s.trim()).filter(Boolean),
+    situacao: um('sit') || 'mapeada', numero_processo: g('cv-numero').trim() || null, publicacao: g('cv-pub') || null,
+    inscricao_inicio: g('cv-ini') || null, inscricao_fim: g('cv-fim') || null, prazo_indeterminado: !!document.getElementById('cv-indet').checked,
+    descricao: g('cv-desc').trim() || null, requisitos: g('cv-req').trim() || null,
+    documentos: g('cv-docs').split('\n').map(s=>s.trim()).filter(Boolean),
+    remuneracao: g('cv-rem').trim() || null, valor_sessao: g('cv-valor').trim() || null, observacoes: g('cv-obs').trim() || null,
+    url_oficial: g('cv-url').trim(), url_inscricao: g('cv-urlinsc').trim() || null,
+    verificado_em: g('cv-verif'), verificado_por: g('cv-verpor').trim() || null, obs_verificacao: g('cv-verobs').trim() || null,
+    parceiro: um('parceiro') === 'sim', indice: g('cv-indice') ? Number(g('cv-indice')) : null, publicado: um('publicado') === 'sim'
+  };
+  const falta = [];
+  if(!row.titulo) falta.push('título'); if(!row.instituicao) falta.push('instituição'); if(!row.categoria) falta.push('categoria');
+  if(!row.tipo_instituicao) falta.push('tipo de instituição'); if(!row.profissoes.length) falta.push('profissões');
+  if(!row.quem_pode) falta.push('quem pode participar'); if(!row.modalidade) falta.push('atendimento'); if(!row.abrangencia) falta.push('abrangência');
+  if(row.abrangencia && row.abrangencia !== 'nacional' && !row.ufs.length) falta.push('estado');
+  if(!/^https?:\/\//i.test(row.url_oficial)) falta.push('link oficial (começando com https://)');
+  if(!row.verificado_em) falta.push('data da verificação');
+  if(falta.length){ toast('Falta preencher: ' + falta.join(', ') + '.'); return; }
+  if(row.inscricao_inicio && row.inscricao_fim && row.inscricao_fim < row.inscricao_inicio){ toast('O fim das inscrições está antes do início.'); return; }
+  // Logo: só para parceiro com autorização por escrito
+  const autoriza = !!(document.getElementById('cv-autoriza') || {}).checked;
+  const arq = (document.getElementById('cv-logo') || {}).files && document.getElementById('cv-logo').files[0];
+  row.logo_autorizada = row.parceiro && autoriza;
+  row.logo_path = (row.parceiro && autoriza) ? (ed.logo_path || null) : null;
+  if(arq && !(row.parceiro && autoriza)){ toast('A logo só entra se for parceiro e a autorização por escrito estiver marcada.'); return; }
+  if(arq){
+    if(!['image/png','image/jpeg','image/webp'].includes(arq.type)){ toast('A logo precisa ser PNG, JPEG ou WebP.'); return; }
+    if(arq.size > 512 * 1024){ toast('A logo passa de 512 KB. Use uma imagem menor.'); return; }
+    const ext = arq.type === 'image/png' ? 'png' : (arq.type === 'image/webp' ? 'webp' : 'jpg');
+    const caminho = (self.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2)) + '.' + ext;
+    const up = await _sb.storage.from('convenios-logos').upload(caminho, arq, { contentType: arq.type });
+    if(up.error){ toast('Não consegui enviar a logo: ' + up.error.message); return; }
+    if(ed.logo_path){ try{ await _sb.storage.from('convenios-logos').remove([ed.logo_path]); }catch(e){} }
+    row.logo_path = caminho;
+  } else if(ed.logo_path && !row.logo_path){ try{ await _sb.storage.from('convenios-logos').remove([ed.logo_path]); }catch(e){} }
+  let id = ed.id;
+  if(id){
+    const { error } = await _sb.from('convenios').update(row).eq('id', id);
+    if(error){ toast('Não consegui salvar: ' + error.message); return; }
+  } else {
+    const { data, error } = await _sb.from('convenios').insert(row).select('id').single();
+    if(error){ toast('Não consegui salvar: ' + error.message); return; }
+    id = data.id;
+  }
+  const interno = { convenio_id: id, retorno_financeiro: g('cv-i-retorno').trim() || null, criterios_entrada: g('cv-i-criterios').trim() || null,
+    complexidade_documental: g('cv-i-complex').trim() || null, prioridade: g('cv-i-prio') || null, anotacoes: g('cv-i-anot').trim() || null, atualizado_em: new Date().toISOString() };
+  const ri = await _sb.from('convenios_internos').upsert(interno);
+  if(ri.error) toast('Salvei o convênio, mas não as anotações internas: ' + ri.error.message);
+  else toast('Salvo.');
+  convAdmFechar(); convAdmCarregar(); anexarConvenios();
+}
+/* ---------- Análise por link ou PDF: pedido e leitura da resposta ---------- */
+function convMontarPedido(){
+  const profs = profissoesAtivasNomes().slice().sort((a,b)=>a.localeCompare(b,'pt-BR')).join(', ');
+  return `Analise o link ou o documento anexo e responda EXATAMENTE neste formato, uma informação por linha, sem tabelas e sem texto antes ou depois.
+Use só o que estiver escrito na fonte oficial. Se não encontrar, escreva "Não informado". Não presuma profissões nem se aceita pessoa física ou jurídica.
+
+Título: (nome curto da oportunidade)
+Instituição: (nome da instituição responsável)
+Categoria: (uma destas: Saúde suplementar; Instituições e redes privadas; Credenciamento público)
+Tipo de instituição: (ex.: Operadora, Autogestão, Seguradora, Sistema S, Hospital privado)
+Profissões: (só da lista, separadas por vírgula: ${profs})
+Quem pode: (uma destas: Pessoa física; Pessoa jurídica; PF e PJ; Não informado)
+Atendimento: (uma destas: Presencial; Online; Presencial e online; Não informado)
+Abrangência: (uma destas: Nacional; Estadual; Regional; Municipal)
+Estados: (siglas separadas por vírgula; vazio se for nacional)
+Cidades: (separadas por vírgula, se houver)
+Situação: (uma destas: Mapeada; Canal identificado; Aberto; Suspenso; Encerrado. Formulário disponível não prova credenciamento aberto)
+Número do processo: (se houver)
+Publicação: (dd/mm/aaaa)
+Início das inscrições: (dd/mm/aaaa)
+Fim das inscrições: (dd/mm/aaaa)
+Prazo indeterminado: (Sim ou Não)
+Descrição: (uma ou duas frases)
+Requisitos: (principais requisitos)
+Documentos: (separados por ponto e vírgula)
+Remuneração: (forma de pagamento, se houver)
+Valor por sessão: (se houver)
+Link oficial: (endereço da fonte oficial)
+Link de inscrição: (endereço do cadastro de prestadores, se houver)
+Observações: (o que mais for importante)`;
+}
+async function convCopiarPedido(){
+  const t = convMontarPedido();
+  try{ await navigator.clipboard.writeText(t); toast('Pedido copiado. Cole na análise junto com o link ou o PDF.'); }
+  catch(e){ const ta = document.getElementById('cv-resp'); ta.value = t; ta.select(); toast('Não consegui copiar sozinho. O pedido está na caixa; copie e depois apague.'); }
+}
+function _cvDataISO(s){
+  const m = String(s||'').match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); if(!m) return '';
+  return m[3] + '-' + m[2].padStart(2,'0') + '-' + m[1].padStart(2,'0');
+}
+function _cvSemInfo(v){ return !v || /^n[aã]o informado/i.test(String(v).trim()); }
+function convAplicarResposta(){
+  const txt = (document.getElementById('cv-resp') || {}).value || '';
+  const m = {};
+  txt.split('\n').forEach(l=>{ const x = l.match(/^\s*[-*•]?\s*([^:]{2,40}):\s*(.*)$/); if(x) m[normTxt(x[1])] = x[2].trim(); });
+  if(!Object.keys(m).length){ toast('Não encontrei nenhum campo na resposta.'); return; }
+  let n = 0; const avisos = [];
+  const txtCampo = (chave, id) => { const v = m[chave]; if(_cvSemInfo(v)) return; const el = document.getElementById(id); if(el){ el.value = v; n++; } };
+  const dataCampo = (chave, id) => { const v = _cvDataISO(m[chave]); if(v){ document.getElementById(id).value = v; n++; } };
+  const chipUm = (chave, grupo, lista) => {
+    const v = m[chave]; if(!v) return;
+    const achou = Object.entries(lista).find(([k,t])=>normTxt(t) === normTxt(v));
+    if(!achou){ if(!_cvSemInfo(v)) avisos.push(chave); return; }
+    const el = document.querySelector('#conv-adm-form [data-cv="' + grupo + '"] [data-v="' + achou[0] + '"]');
+    if(el){ el.parentNode.querySelectorAll('.chip-opt').forEach(x=>x.classList.remove('selected')); el.classList.add('selected'); n++; }
+  };
+  txtCampo('titulo','cv-titulo'); txtCampo('instituicao','cv-instituicao'); txtCampo('tipo de instituicao','cv-tipo');
+  txtCampo('cidades','cv-cidades'); txtCampo('numero do processo','cv-numero'); txtCampo('descricao','cv-desc'); txtCampo('requisitos','cv-req');
+  txtCampo('remuneracao','cv-rem'); txtCampo('valor por sessao','cv-valor'); txtCampo('link oficial','cv-url'); txtCampo('link de inscricao','cv-urlinsc');
+  txtCampo('observacoes','cv-obs');
+  if(!_cvSemInfo(m['documentos'])){ document.getElementById('cv-docs').value = m['documentos'].split(/;/).map(s=>s.trim()).filter(Boolean).join('\n'); n++; }
+  dataCampo('publicacao','cv-pub'); dataCampo('inicio das inscricoes','cv-ini'); dataCampo('fim das inscricoes','cv-fim');
+  if(/^sim/i.test(m['prazo indeterminado']||'')){ document.getElementById('cv-indet').checked = true; n++; }
+  chipUm('categoria','categoria', CONV_CAT); chipUm('quem pode','quem', CONV_QUEM); chipUm('atendimento','mod', CONV_MOD);
+  chipUm('abrangencia','abr', CONV_ABR); chipUm('situacao','sit', CONV_SIT);
+  if(!_cvSemInfo(m['profissoes'])){
+    const pedidas = m['profissoes'].split(/[,;]/).map(s=>s.trim()).filter(Boolean);
+    pedidas.forEach(p=>{
+      const el = [...document.querySelectorAll('#conv-adm-form [data-cv="profissoes"] .chip-opt')].find(x=>profNorm(x.dataset.v) === profNorm(p));
+      if(el){ el.classList.add('selected'); n++; } else avisos.push('profissão "' + p + '" não está na lista');
+    });
+  }
+  if(!_cvSemInfo(m['estados'])){
+    m['estados'].split(/[,;\s]+/).map(s=>s.toUpperCase()).filter(Boolean).forEach(u=>{
+      const el = document.querySelector('#conv-adm-form [data-cv="ufs"] [data-v="' + u + '"]'); if(el){ el.classList.add('selected'); n++; }
+    });
+  }
+  toast('Preenchi ' + n + ' campo(s). Confira tudo antes de salvar.' + (avisos.length ? ' Não reconheci: ' + avisos.join('; ') + '.' : ''));
+}
+
 // ===================== PREGÕES NO CATÁLOGO (só para quem tem o pregão liberado) =====================
 const PG_ID_BASE = 1200000;
 function _pgDataBR(iso){ if(!iso) return ''; try{ return new Date(iso).toLocaleDateString('pt-BR', {timeZone:'America/Sao_Paulo'}); }catch(e){ return ''; } }
@@ -17319,14 +17790,14 @@ async function _carregarEditaisSupabase(){
   // real de mesmo id, o clique abria o outro. Dá um id novo e exclusivo a esses locais.
   let _renum = 0;
   oportunidades.forEach(o => { if(!o.ehPregao && o.id >= 900000 && o.id < 5000000){ o.id = Date.now() + (++_renum); } });
-  if(_renum){ try{ await storeSet('oportunidades', oportunidades.filter(o=>!o.ehPregao)); }catch(e){} }
+  if(_renum){ try{ await storeSet('oportunidades', oportunidades.filter(o=>!o.ehPregao && !o.ehConvenio)); }catch(e){} }
   // Cópias antigas guardadas só neste navegador (localStorage) de um edital que já existe no banco
   // aparecem como "duplicados": descarta as cópias locais com o mesmo número de edital.
   const chaveEd = t => String(t||'').toLowerCase().replace(/[^a-z0-9]/g,'');
   const chavesReais = new Set(reais.map(o=>chaveEd(o.edital)).filter(k=>/^\d{14}/.test(k)));
   const antes = oportunidades.length;
   oportunidades = oportunidades.filter(o => !chavesReais.has(chaveEd(o.edital)));
-  if(oportunidades.length !== antes){ try{ await storeSet('oportunidades', oportunidades.filter(o=>!o.ehPregao)); }catch(e){} }
+  if(oportunidades.length !== antes){ try{ await storeSet('oportunidades', oportunidades.filter(o=>!o.ehPregao && !o.ehConvenio)); }catch(e){} }
   oportunidades = [...reais, ...oportunidades];
   populateSelects();
   applyFilters();
@@ -17334,6 +17805,7 @@ async function _carregarEditaisSupabase(){
   renderMapaEditais();   // o mapa também precisa repintar quando os editais chegam depois de a tela já estar aberta
   if(adminAuthed){ carregarIdsComTexto(); sincronizarProfissoesDosEditais(); }
   if(userProfile) anexarPregoes();
+  anexarConvenios();
 }
 
 // Prioridade máxima: índice sugerido 5 (da análise rápida feita fora do site,
