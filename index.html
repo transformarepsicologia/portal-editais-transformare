@@ -17217,8 +17217,6 @@ function convCasaUF(o, sel){
 }
 // Quem tem acesso é decidido pelo banco: a lista só devolve convênios para o ADM e para quem a regra liberar.
 async function anexarConvenios(){
-  const tinha = oportunidades.some(o=>o.ehConvenio);
-  oportunidades = oportunidades.filter(o=>!o.ehConvenio);
   let novos = [];
   if(_sb && (userProfile || adminAuthed)){
     try{
@@ -17226,7 +17224,9 @@ async function anexarConvenios(){
       if(!error) novos = (data||[]).map(convMapear);
     }catch(e){}
   }
-  oportunidades = [...oportunidades, ...novos];
+  // Tira os antigos só DEPOIS da consulta: duas chamadas ao mesmo tempo não somam o mesmo convênio duas vezes.
+  const tinha = oportunidades.some(o=>o.ehConvenio);
+  oportunidades = [...oportunidades.filter(o=>!o.ehConvenio), ...novos];
   if(tinha || novos.length){ populateSelects(); applyFilters(); }
 }
 function renderCardConvenio(o){
