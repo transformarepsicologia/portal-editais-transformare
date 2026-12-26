@@ -17244,8 +17244,8 @@ function renderCardConvenio(o){
         ${resumo ? `<div class="op-title">${esc(resumo)}</div>` : ''}
         <div class="op-tags">
           ${profTagsResumo(o.profissoes,4)}
-          ${modalidadesEfetivas(o.modalidade).map(m=>`<span class="tag">${esc(m)}</span>`).join('')}
-          <span class="tag">${esc(convLocalTxt(o))}</span>
+          ${o.modalidade === 'Não informado' ? '<span class="tag">Formato de atendimento não informado</span>' : modalidadesEfetivas(o.modalidade).map(m=>`<span class="tag">${esc(m)}</span>`).join('')}
+          <span class="tag">Local: ${esc(convLocalTxt(o))}</span>
           <span class="tag">${esc(o.quemPode)}</span>
         </div>
         <div class="op-meta" style="margin-top:6px;"><span class="conv-rot">Prazo</span> ${esc(o.prazoTxt)} &nbsp; <span class="conv-rot">Valor por sessão</span> ${esc(o.valorSessao || 'Não informado')}</div>
@@ -17280,7 +17280,8 @@ function openDetalheConvenio(o){
         ${o.objeto ? `<p style="margin:0 0 14px; line-height:1.55;">${esc(o.objeto)}</p>` : ''}
         ${linha('Profissões', esc(o.profissoes.join(', ')) + (o.listaAberta ? '<div style="margin-top:6px; font-size:13px; color:var(--amber);">Lista aberta: outras profissões podem ser aceitas. Confirme com a instituição.</div>' : ''))}
         ${linha('Quem pode participar', esc(o.quemPode))}
-        ${linha('Atendimento', esc(modalidadesEfetivas(o.modalidade).join(' e ')) + ' · ' + esc(convLocalTxt(o)))}
+        ${linha('Formato do atendimento (presencial ou online)', o.modalidade === 'Não informado' ? 'Não informado' : esc(modalidadesEfetivas(o.modalidade).join(' e ')))}
+        ${linha('Local de atendimento (cidades e estados)', esc(convLocalTxt(o)))}
         ${linha('Prazo', esc(o.prazoTxt))}
         ${linha('Valor por sessão', esc(o.valorSessao))}
         ${linha('Remuneração ou forma de pagamento', esc(o.remuneracaoTxt))}
