@@ -17193,8 +17193,10 @@ function convMapear(r){
     objeto: r.descricao || '', objetoBruto: r.descricao || '',
     prazo: r.prazo_indeterminado ? 'Indeterminado' : (r.inscricao_fim ? formatarDataBR(r.inscricao_fim) : 'Não informado'),
     prazoIndeterminado: !!r.prazo_indeterminado, prazoConfirmado: false,
+    prazoTxt: r.prazo_indeterminado ? 'Fluxo contínuo (sem prazo final)' : ((r.inscricao_inicio || r.inscricao_fim) ? ((r.inscricao_inicio ? 'De ' + formatarDataBR(r.inscricao_inicio) + ' ' : '') + (r.inscricao_fim ? 'até ' + formatarDataBR(r.inscricao_fim) : '')).trim() : 'Não informado'),
     abertura: r.inscricao_inicio ? formatarDataBR(r.inscricao_inicio) : null,
-    publicacao: r.publicacao ? formatarDataBR(r.publicacao) : 'Não informado',
+    publicacao: r.criado_em ? formatarDataBR(String(r.criado_em).slice(0,10)) : 'Não informado',   // referência da ordenação: dia em que entrou no Radar
+    publicadaNaFonte: r.publicacao ? formatarDataBR(r.publicacao) : '',
     criadoEmISO: r.criado_em || null,
     indice: r.indice == null ? null : Number(r.indice), temIndice: r.indice != null,
     indiceLabel: r.indice == null ? null : (r.indice >= 4 ? 'Alta oportunidade' : r.indice >= 3 ? 'Oportunidade moderada' : 'Baixa oportunidade'),
@@ -17245,20 +17247,21 @@ function renderCardConvenio(o){
           <span class="tag">${esc(convLocalTxt(o))}</span>
           <span class="tag">${esc(o.quemPode)}</span>
         </div>
-        ${o.valorSessao ? `<div class="op-meta" style="margin-top:6px;"><span class="conv-rot">Valor por sessão</span> ${esc(o.valorSessao)}</div>` : ''}
+        <div class="op-meta" style="margin-top:6px;"><span class="conv-rot">Prazo</span> ${esc(o.prazoTxt)} &nbsp; <span class="conv-rot">Valor por sessão</span> ${esc(o.valorSessao || 'Não informado')}</div>
         ${o.verificadoEm ? `<div class="conv-rot" style="margin-top:8px;">Verificado em ${esc(o.verificadoEm)}</div>` : ''}
       </div>
       <div class="op-right">
         <span class="badge ${badgeClass(o.situacao)}">${esc(o.situacao)}</span>
         ${(o.indice != null && ehPro()) ? scoreMini(o.indice, o.indiceLabel) : ''}
       </div>
-    </div>`;
+    </div>
+    ${adminAuthed ? `<div style="margin-top:10px; display:flex; gap:8px; flex-wrap:wrap;"><button class="btn-editar-adm" onclick="event.stopPropagation(); convEditarDoCatalogo(${o.convId})">✎ Editar (admin)</button><button class="btn-editar-adm" style="color:var(--coral); border-color:var(--coral);" onclick="event.stopPropagation(); convExcluirDoCatalogo(${o.convId})">🗑 Excluir</button></div>` : ''}`;
   return div;
 }
 function openDetalheConvenio(o){
   currentDetailId = o.id;
   const el = document.getElementById('detalhe-content');
-  const linha = (rot, v) => v ? `<div style="margin:0 0 12px;"><div class="conv-rot">${rot}</div><div style="font-size:14.5px;">${v}</div></div>` : '';
+  const linha = (rot, v) => `<div style="margin:0 0 12px;"><div class="conv-rot">${rot}</div><div style="font-size:14.5px;">${v || 'Não informado'}</div></div>`;
   const docs = (o.documentos||[]).length ? `<ul style="margin:6px 0 0; padding-left:20px;">${o.documentos.map(d=>`<li style="margin:3px 0;">${esc(d)}</li>`).join('')}</ul>` : '';
   const ajudaTipo = 'Quero ajuda para realizar a inscrição';
   el.innerHTML = `
@@ -17277,12 +17280,14 @@ function openDetalheConvenio(o){
         ${linha('Profissões', esc(o.profissoes.join(', ')))}
         ${linha('Quem pode participar', esc(o.quemPode))}
         ${linha('Atendimento', esc(modalidadesEfetivas(o.modalidade).join(' e ')) + ' · ' + esc(convLocalTxt(o)))}
-        ${linha('Prazo', o.prazoIndeterminado ? 'Fluxo contínuo (sem prazo final)' : (o.prazo !== 'Não informado' ? esc((o.abertura ? 'De ' + o.abertura + ' até ' : 'Até ') + o.prazo) : ''))}
+        ${linha('Prazo', esc(o.prazoTxt))}
         ${linha('Valor por sessão', esc(o.valorSessao))}
         ${linha('Remuneração ou forma de pagamento', esc(o.remuneracaoTxt))}
         ${linha('Requisitos principais', esc(o.requisitosTxt))}
-        ${(o.documentos||[]).length ? `<div style="margin:0 0 12px;"><div class="conv-rot">Documentos pedidos</div>${docs}</div>` : ''}
-        ${linha('Observações', esc(o.observacoes))}
+        ${linha('Documentos pedidos', docs)}
+        ${o.publicadaNaFonte ? linha('Publicado na fonte em', esc(o.publicadaNaFonte)) : ''}
+        ${o.observacoes ? linha('Observações', esc(o.observacoes)) : ''}
+        <div class="conv-rot" style="margin-top:4px;">No Radar desde ${esc(o.publicacao)}</div>
       </div>
       <div class="panel">
         <div class="btn-row" style="display:flex; gap:10px; flex-wrap:wrap;">
@@ -17290,6 +17295,7 @@ function openDetalheConvenio(o){
           ${o.urlInscricao ? `<a class="btn-ghost" style="text-align:center; flex:1 1 220px; text-decoration:none;" href="${esc(o.urlInscricao)}" target="_blank" rel="noopener">Ir para a inscrição</a>` : ''}
           <button class="btn-ghost" style="flex:1 1 220px;" onclick="openLeadModal(${o.id},'detalhe_convenio','${ajudaTipo}')">Quero ajuda da Transformare</button>
         </div>
+        ${adminAuthed ? `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;"><button class="btn-ghost" style="font-size:12.5px; padding:8px 14px;" onclick="convEditarDoCatalogo(${o.convId})">✎ Editar (admin)</button><button class="btn-editar-adm" style="color:var(--coral); border-color:var(--coral);" onclick="convExcluirDoCatalogo(${o.convId})">🗑 Excluir</button></div>` : ''}
       </div>
       <p style="font-size:12px; color:var(--ink-dim); margin:12px 4px 0;">${esc(CONV_AVISO)}</p>
     </div>`;
@@ -17299,6 +17305,28 @@ function openDetalheConvenio(o){
 /* ---------- Painel ADM: Convênios ---------- */
 let _convAdm = [];       // linhas do banco (todas, inclusive rascunhos e mapeadas)
 let _convAdmEdit = null; // linha em edição (ou {} para nova)
+let _convVoltarCatalogo = null; // quando a edição começou na ficha, volta para ela ao terminar
+async function convEditarDoCatalogo(convId){
+  _convVoltarCatalogo = convId;
+  nav('admin'); adminTab('convenios');
+  await convAdmCarregar();
+  convAdmAbrir(convId);
+}
+async function convExcluirDoCatalogo(convId){
+  if(!_convAdm.length){ const { data } = await _sb.from('convenios').select('*').limit(1000); _convAdm = data || []; }
+  const r = _convAdm.find(x=>x.id === convId); if(!r){ toast('Não encontrei este convênio.'); return; }
+  if(!confirm('Excluir "' + r.instituicao + ' — ' + r.titulo + '"? Isso não pode ser desfeito.')) return;
+  const { error } = await _sb.from('convenios').delete().eq('id', convId);
+  if(error){ toast('Não consegui excluir: ' + error.message); return; }
+  if(r.logo_path){ try{ await _sb.storage.from('convenios-logos').remove([r.logo_path]); }catch(e){} }
+  toast('Excluído.'); _convAdm = _convAdm.filter(x=>x.id !== convId);
+  await anexarConvenios(); nav('editais');
+}
+async function convVoltarSeVeio(){
+  const v = _convVoltarCatalogo; _convVoltarCatalogo = null; if(!v) return;
+  await anexarConvenios();
+  if(oportunidades.some(o=>o.id === CONV_ID_BASE + v)) openDetalhe(CONV_ID_BASE + v); else nav('editais');
+}
 async function convAdmCarregar(){
   const box = document.getElementById('conv-adm-lista'); if(!box || !_sb) return;
   box.innerHTML = '<div class="empty-state">Carregando…</div>';
@@ -17360,8 +17388,9 @@ function _cvChipsUm(grupo, lista, atual){
 function convEscolherUm(el){
   const ja = el.classList.contains('selected');
   el.parentNode.querySelectorAll('.chip-opt').forEach(x=>x.classList.remove('selected'));
-  if(!ja || el.parentNode.dataset.cv === 'categoria') el.classList.add('selected');
+  if(!ja || ['categoria','prazo'].includes(el.parentNode.dataset.cv)) el.classList.add('selected');
   if(el.parentNode.dataset.cv === 'parceiro') convAdmLogoMostrar();
+  if(el.parentNode.dataset.cv === 'prazo'){ const sel = el.parentNode.querySelector('.selected'); const bx = document.getElementById('cv-datas-box'); if(bx) bx.style.display = (sel && sel.dataset.v === 'data') ? 'grid' : 'none'; }
 }
 function convAdmLogoMostrar(){
   const sim = document.querySelector('#conv-adm-form [data-cv="parceiro"] .selected');
@@ -17385,6 +17414,7 @@ function convAdmAbrirForm(r, i){
   const profs = profissoesAtivasNomes().slice().sort((a,b)=>a.localeCompare(b,'pt-BR'));
   (r.profissoes||[]).forEach(p=>{ if(!profs.some(x=>profNorm(x) === profNorm(p))) profs.push(p); });
   const ufsSel = new Set(r.ufs||[]);
+  const prazoAtual = r.prazo_indeterminado ? 'cont' : ((r.inscricao_inicio || r.inscricao_fim) ? 'data' : 'ni');
   const tiposUsados = [...new Set(_convAdm.map(x=>x.tipo_instituicao).filter(Boolean))];
   const inp = (id, v, ph, tipo) => `<input type="${tipo||'text'}" id="${id}" value="${esc(v||'')}" placeholder="${esc(ph||'')}">`;
   const area = (id, v, ph, h) => `<textarea id="${id}" rows="${h||3}" placeholder="${esc(ph||'')}">${esc(v||'')}</textarea>`;
@@ -17414,12 +17444,12 @@ function convAdmAbrirForm(r, i){
       <div class="section-title" style="font-size:15px; margin:14px 0 6px;">Situação e fonte</div>
       ${_cvLinha('Situação *', _cvChipsUm('sit', CONV_SIT, r.situacao || 'mapeada'), 'Mapeada = instituição identificada, sem confirmação de credenciamento aberto. Só "Canal identificado" e "Aberto" aparecem para os usuários.')}
       ${_cvLinha('Número do edital, chamamento ou processo', inp('cv-numero', r.numero_processo, 'Se houver'))}
-      <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px;">
-        ${_cvLinha('Publicação', inp('cv-pub', r.publicacao, '', 'date'))}
+      ${_cvLinha('Prazo das inscrições', _cvChipsUm('prazo', {ni:'Não informado', cont:'Fluxo contínuo (sem prazo final)', data:'Informar datas'}, prazoAtual), 'Se a fonte não diz, deixe "Não informado".')}
+      <div id="cv-datas-box" style="display:${prazoAtual === 'data' ? '' : 'none'}; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px;">
         ${_cvLinha('Início das inscrições', inp('cv-ini', r.inscricao_inicio, '', 'date'))}
         ${_cvLinha('Fim das inscrições', inp('cv-fim', r.inscricao_fim, '', 'date'))}
       </div>
-      <label style="display:flex; gap:8px; align-items:center; font-size:13.5px; margin:0 0 10px;"><input type="checkbox" id="cv-indet" ${r.prazo_indeterminado ? 'checked' : ''}> Prazo indeterminado ou fluxo contínuo</label>
+      ${_cvLinha('Data de publicação na fonte', inp('cv-pub', r.publicacao, '', 'date'), 'Opcional. A ordem na lista usa o dia em que a oportunidade entrou no Radar.')}
       ${_cvLinha('Link da fonte oficial *', inp('cv-url', r.url_oficial, 'https://'))}
       ${_cvLinha('Link para inscrição ou cadastro de prestadores', inp('cv-urlinsc', r.url_inscricao, 'https://'))}
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
@@ -17451,7 +17481,7 @@ function convAdmAbrirForm(r, i){
       ${_cvLinha('Publicar para os usuários', _cvChipsUm('publicado', {nao:'Rascunho', sim:'Publicado'}, r.publicado ? 'sim' : 'nao'))}
       <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;">
         <button type="button" class="btn-primary" style="flex:1 1 160px;" onclick="convAdmSalvar()">Salvar</button>
-        <button type="button" class="btn-ghost" style="flex:1 1 120px;" onclick="convAdmFechar()">Cancelar</button>
+        <button type="button" class="btn-ghost" style="flex:1 1 120px;" onclick="convAdmFechar(); convVoltarSeVeio()">Cancelar</button>
       </div>
     </div>`;
   document.getElementById('conv-adm-lista-wrap').style.display = 'none';
@@ -17473,7 +17503,7 @@ async function convAdmSalvar(){
     tipo_instituicao: g('cv-tipo').trim(), profissoes: varios('profissoes'), quem_pode: um('quem'), modalidade: um('mod'),
     abrangencia: um('abr'), ufs: varios('ufs'), cidades: g('cv-cidades').split(/[,;]+/).map(s=>s.trim()).filter(Boolean),
     situacao: um('sit') || 'mapeada', numero_processo: g('cv-numero').trim() || null, publicacao: g('cv-pub') || null,
-    inscricao_inicio: g('cv-ini') || null, inscricao_fim: g('cv-fim') || null, prazo_indeterminado: !!document.getElementById('cv-indet').checked,
+    inscricao_inicio: um('prazo') === 'data' ? (g('cv-ini') || null) : null, inscricao_fim: um('prazo') === 'data' ? (g('cv-fim') || null) : null, prazo_indeterminado: um('prazo') === 'cont',
     descricao: g('cv-desc').trim() || null, requisitos: g('cv-req').trim() || null,
     documentos: g('cv-docs').split('\n').map(s=>s.trim()).filter(Boolean),
     remuneracao: g('cv-rem').trim() || null, valor_sessao: g('cv-valor').trim() || null, observacoes: g('cv-obs').trim() || null,
@@ -17489,6 +17519,7 @@ async function convAdmSalvar(){
   if(!/^https?:\/\//i.test(row.url_oficial)) falta.push('link oficial (começando com https://)');
   if(!row.verificado_em) falta.push('data da verificação');
   if(falta.length){ toast('Falta preencher: ' + falta.join(', ') + '.'); return; }
+  if(um('prazo') === 'data' && !row.inscricao_inicio && !row.inscricao_fim){ toast('Informe pelo menos uma data do prazo, ou escolha "Não informado".'); return; }
   if(row.inscricao_inicio && row.inscricao_fim && row.inscricao_fim < row.inscricao_inicio){ toast('O fim das inscrições está antes do início.'); return; }
   // Logo: só para parceiro com autorização por escrito
   const autoriza = !!(document.getElementById('cv-autoriza') || {}).checked;
@@ -17521,6 +17552,7 @@ async function convAdmSalvar(){
   if(ri.error) toast('Salvei o convênio, mas não as anotações internas: ' + ri.error.message);
   else toast('Salvo.');
   convAdmFechar(); convAdmCarregar(); anexarConvenios();
+  convVoltarSeVeio();
 }
 /* ---------- Análise por link ou PDF: pedido e leitura da resposta ---------- */
 function convMontarPedido(){
@@ -17584,7 +17616,9 @@ function convAplicarResposta(){
   txtCampo('observacoes','cv-obs');
   if(!_cvSemInfo(m['documentos'])){ document.getElementById('cv-docs').value = m['documentos'].split(/;/).map(s=>s.trim()).filter(Boolean).join('\n'); n++; }
   dataCampo('publicacao','cv-pub'); dataCampo('inicio das inscricoes','cv-ini'); dataCampo('fim das inscricoes','cv-fim');
-  if(/^sim/i.test(m['prazo indeterminado']||'')){ document.getElementById('cv-indet').checked = true; n++; }
+  const _prz = (g)=>{ const el = document.querySelector('#conv-adm-form [data-cv="prazo"] [data-v="' + g + '"]'); if(el) convEscolherUm(el); n++; };
+  if(document.getElementById('cv-ini').value || document.getElementById('cv-fim').value) _prz('data');
+  else if(/^sim/i.test(m['prazo indeterminado']||'')) _prz('cont');
   chipUm('categoria','categoria', CONV_CAT); chipUm('quem pode','quem', CONV_QUEM); chipUm('atendimento','mod', CONV_MOD);
   chipUm('abrangencia','abr', CONV_ABR); chipUm('situacao','sit', CONV_SIT);
   if(!_cvSemInfo(m['profissoes'])){
