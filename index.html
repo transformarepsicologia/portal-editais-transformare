@@ -4385,7 +4385,18 @@ function voltarDetalhe(){
   if(o.view === 'admin' && _usrVoltarId) setTimeout(usrRestaurarCadastro, 150);
   else if(o.y != null) setTimeout(()=>window.scrollTo({top:o.y, behavior:'auto'}), 80);
 }
+let _navAtual = null, _navAnterior = null;
+/* Nas telas de oportunidades, o botão de voltar leva ao dashboard quando a pessoa veio de lá; senão, à Minha conta. */
+function atualizarVoltarOp(){
+  ['alertas','aderentes','favoritos','andamento'].forEach(v=>{
+    const b = document.querySelector('#view-' + v + ' > .back-link'); if(!b) return;
+    const doPainel = (_navAnterior === 'painel' && painelTeste());
+    b.textContent = doPainel ? '← Voltar ao dashboard' : '← Voltar à minha conta';
+    b.onclick = ()=>nav(doPainel ? 'painel' : 'minha-conta');
+  });
+}
 function nav(view){
+  if(view !== _navAtual){ _navAnterior = _navAtual; _navAtual = view; }
   if(typeof atualizarPromos==='function') atualizarPromos();
   if(typeof radarGira==='function') radarGira();
   if(view === 'admin' && !adminAuthed) view = 'admin-login';
@@ -4422,6 +4433,7 @@ function nav(view){
   if(view === 'alertas' && layoutOp()) opNovCarregar();
   if(view === 'aderentes') aderentesViewRender();
   if(['painel','alertas','aderentes','favoritos','andamento'].includes(view)) opTabsRender(view);
+  try{ atualizarVoltarOp(); }catch(e){}
   if(view === 'admin'){ renderAdmin(); avisarSugestoesProfissao(); avisarFeedbacks(); carregarLeadsAdmin(); carregarMotivosPadrao(); carregarStatusFontes().then(()=>{ renderCaixaEntrada(); renderDiarioOficial(); }); adminTab(adminTabAtual||'hoje'); carregarContagensHoje(); renderUsuariosAdmin(); renderFeedbacksAdmin(); renderSugestoesProfissaoAdmin(); renderSolicitacoesIndiceAdmin(); }
   if(view === 'minha-conta'){ renderMinhaConta(); atualizarStatusPedidoPlano(); carregarMinhaAssinatura(); carregarAvisoProEncerrado(); }
   if(view === 'sobre') renderMapaEditais();
@@ -9354,7 +9366,6 @@ function opResumoInner(){
   const detAnd = AND_ETAPAS.filter(e=>porEtapa[e.k]).map(e=>porEtapa[e.k] + ' ' + e.n.toLowerCase()).join(' · ');
   const cx = (n, t, det, fn, cor, larga) => `<${fn ? 'button type="button" onclick="' + fn + '"' : 'div'} style="${larga ? 'grid-column:1 / -1; ' : ''}text-align:left; background:var(--bg-elevated); border:1px solid var(--border-soft); border-left:4px solid ${cor}; border-radius:12px; padding:12px 14px; ${fn ? 'cursor:pointer; ' : ''}color:inherit; font:inherit; display:block; width:100%;"><span style="display:block; font-size:30px; font-weight:800; line-height:1.1; color:${cor};">${n}</span><span style="display:block; font-weight:600; margin-top:4px;">${t}</span>${det ? `<span style="display:block; font-size:12.5px; color:var(--ink-muted); margin-top:3px;">${det}</span>` : ''}</${fn ? 'button' : 'div'}>`;
   return `<div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; margin:0 0 14px;">`
-    + cx(altas.length, 'editais aderentes ao seu perfil', 'alta aderência (70% ou mais)', '', 'var(--gold,#c9a64a)', true)
     + cx(c.aderentes, 'editais para avaliar', 'ainda sem decisão', "nav('aderentes')", 'var(--teal)')
     + cx(c.favoritos, c.favoritos === 1 ? 'favoritado' : 'favoritados', 'salvos para depois', "nav('favoritos')", 'var(--amber)')
     + cx(c.andamento, 'em andamento', detAnd || 'nenhum no quadro', "nav('andamento')", 'var(--teal)')
@@ -9669,7 +9680,7 @@ function andPainelHTML(itens){
   }).join('') || '<div style="font-size:12.5px; color:var(--ink-dim);">As próximas mudanças de etapa aparecem aqui.</div>';
   const bloco = (t, c) => `<div class="panel" style="margin-bottom:10px;"><div style="font-size:12.5px; font-weight:700; color:var(--gold,#c9a64a); margin-bottom:4px;">${t}</div>${c}</div>`;
   return `<div style="margin-bottom:6px;">
-    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">${kpi('Novos', oc.alertas, oc.alertas ? 'var(--amber)' : '', "nav('alertas')")}</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">${kpi('Novos', oc.alertas, oc.alertas ? 'var(--amber)' : '', "nav('alertas')")}${kpi('Editais aderentes (70%+)', (()=>{ try{ if(!_contaAd.length) _contaAd = aderentesCalc(); return _contaAd.filter(x=>x.ad.pct >= 70).length; }catch(e){ return '—'; } })(), 'var(--gold,#c9a64a)')}</div>
     <div id="conta-op-resumo">${(()=>{ try{ return opResumoInner(); }catch(e){ return ''; } })()}</div>
     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">${kpi('Inscritos', (cont.insc || 0) + (cont.aguarda || 0))}${kpi('Docs prontos (média)', media + '%')}${kpi('Atenção (prazos)', atencao, atencao ? 'var(--amber)' : '')}</div>
     ${bloco('Funil por etapa', '<div style="display:flex; flex-direction:column; gap:6px;">' + funil + '</div>')}
