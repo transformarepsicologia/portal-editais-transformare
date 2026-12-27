@@ -9384,7 +9384,7 @@ function opFeedRender(){
       return `<div class="panel" style="margin-bottom:8px; cursor:pointer;" onclick="opAbrirAviso(${x.n.id}, ${900000 + x.n.edital_id})"><div class="caption" style="margin:0 0 2px; color:var(--amber); font-weight:700;">● ${esc(OP_ORIGEM[x.n.origem] || 'Atualização')} · atualização</div><div style="font-weight:700; font-size:14px;">${nome}</div><div style="font-size:13px; color:var(--ink-muted); margin-top:2px;">${esc(x.n.texto)}</div></div>`;
     }
     const o = x.o, rot = x.tipo === 'aderente' ? `Novo edital com ${x.pct}% de aderência` : (x.tipo === 'sinal' ? 'Novo edital: confira se aceita a sua profissão' : 'Novo edital nos seus alertas');
-    return `<div class="panel" style="margin-bottom:8px; cursor:pointer;" onclick="openDetalhe(${o.id})"><div class="caption" style="margin:0 0 2px; color:var(--teal); font-weight:700;">● ${rot}</div><div style="font-weight:700; font-size:14px;">${esc(o.orgao || '')}${o.cidade ? ' — ' + esc(o.cidade) + '/' + esc(o.uf || '') : ''}</div><div style="font-size:13px; color:var(--ink-muted); margin-top:2px;">${esc(String(o.objeto || o.edital || '').slice(0, 110))}</div>${x.tipo === 'sinal' ? `<div style="font-size:12.5px; color:var(--amber); font-weight:700; margin-top:4px;">⚠ A lista do edital não traz a sua profissão, mas o título cita ${esc(x.sinal)}.</div>` : ''}</div>`;
+    return `<div class="panel" style="margin-bottom:8px; cursor:pointer;" onclick="openDetalhe(${o.id})"><div class="caption" style="margin:0 0 2px; color:var(--teal); font-weight:700;">● ${rot}</div><div style="font-weight:700; font-size:14px;">${esc(o.orgao || '')}${o.cidade ? ' — ' + esc(o.cidade) + '/' + esc(o.uf || '') : ''}</div><div style="font-size:13px; color:var(--ink-muted); margin-top:2px;">${esc(String(o.objeto || o.edital || '').slice(0, 110))}</div>${opAderBarraHTML(o.id)}${x.tipo === 'sinal' ? `<div style="font-size:12.5px; color:var(--amber); font-weight:700; margin-top:4px;">⚠ A lista do edital não traz a sua profissão, mas o título cita ${esc(x.sinal)}.</div>` : ''}</div>`;
   };
   box.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin:4px 0 10px;"><div class="section-title" style="font-size:17px; margin:0;">Avisos para você <span class="caption" style="margin:0;">${itens.length ? itens.length + ' não lido(s)' : ''}</span></div>${itens.length ? '<button class="btn-ghost" style="font-size:12px; padding:5px 12px;" onclick="opMarcarTodosLidos()">Marcar todos como lidos</button>' : ''}</div>`
     + (itens.length ? itens.map(linha).join('') : `<div class="empty-state" style="margin-bottom:12px;">Nenhum aviso novo. Aqui aparecem os editais novos aderentes ao seu perfil e as atualizações dos seus favoritos, dos editais em andamento e dos que você marcou com interesse.</div>`);
@@ -17299,9 +17299,11 @@ function openDetalheConvenio(o){
         </div>
         ${adminAuthed ? `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;"><button class="btn-ghost" style="font-size:12.5px; padding:8px 14px;" onclick="convEditarDoCatalogo(${o.convId})">✎ Editar (admin)</button><button class="btn-editar-adm" style="color:var(--coral); border-color:var(--coral);" onclick="convExcluirDoCatalogo(${o.convId})">🗑 Excluir</button></div>` : ''}
       </div>
+      <div id="detalhe-interesse"></div>
       <p style="font-size:12px; color:var(--ink-dim); margin:12px 4px 0;">${esc(CONV_AVISO)}</p>
     </div>`;
   nav('detalhe');
+  if(userProfile){ (_adEstUser === userProfile.id ? Promise.resolve() : adEstCarregar()).then(()=>{ try{ detalheInteresseRender(); }catch(e){} }); }
 }
 
 /* ---------- Painel ADM: Convênios ---------- */
