@@ -9352,10 +9352,10 @@ function opResumoInner(){
   const porEtapa = {};
   andItens().filter(x=>x.e !== 'arq' && x.e !== 'cred').forEach(x=>{ porEtapa[x.e] = (porEtapa[x.e] || 0) + 1; });
   const detAnd = AND_ETAPAS.filter(e=>porEtapa[e.k]).map(e=>porEtapa[e.k] + ' ' + e.n.toLowerCase()).join(' · ');
-  const cx = (n, t, det, fn, cor, larga) => `<button type="button" onclick="${fn}" style="${larga ? 'grid-column:1 / -1; ' : ''}text-align:left; background:var(--bg-elevated); border:1px solid var(--border-soft); border-left:4px solid ${cor}; border-radius:12px; padding:12px 14px; cursor:pointer; color:inherit; font:inherit; display:block; width:100%;"><span style="display:block; font-size:30px; font-weight:800; line-height:1.1; color:${cor};">${n}</span><span style="display:block; font-weight:600; margin-top:4px;">${t}</span>${det ? `<span style="display:block; font-size:12.5px; color:var(--ink-muted); margin-top:3px;">${det}</span>` : ''}</button>`;
+  const cx = (n, t, det, fn, cor, larga) => `<${fn ? 'button type="button" onclick="' + fn + '"' : 'div'} style="${larga ? 'grid-column:1 / -1; ' : ''}text-align:left; background:var(--bg-elevated); border:1px solid var(--border-soft); border-left:4px solid ${cor}; border-radius:12px; padding:12px 14px; ${fn ? 'cursor:pointer; ' : ''}color:inherit; font:inherit; display:block; width:100%;"><span style="display:block; font-size:30px; font-weight:800; line-height:1.1; color:${cor};">${n}</span><span style="display:block; font-weight:600; margin-top:4px;">${t}</span>${det ? `<span style="display:block; font-size:12.5px; color:var(--ink-muted); margin-top:3px;">${det}</span>` : ''}</${fn ? 'button' : 'div'}>`;
   return `<div style="display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; margin:0 0 14px;">`
-    + cx(altas.length, 'editais aderentes ao seu perfil', 'alta aderência (70% ou mais)', "nav('aderentes')", 'var(--gold,#c9a64a)', true)
-    + cx(c.aderentes, 'para avaliar', 'ainda sem decisão', "nav('aderentes')", 'var(--teal)')
+    + cx(altas.length, 'editais aderentes ao seu perfil', 'alta aderência (70% ou mais)', '', 'var(--gold,#c9a64a)', true)
+    + cx(c.aderentes, 'editais para avaliar', 'ainda sem decisão', "nav('aderentes')", 'var(--teal)')
     + cx(c.favoritos, c.favoritos === 1 ? 'favoritado' : 'favoritados', 'salvos para depois', "nav('favoritos')", 'var(--amber)')
     + cx(c.andamento, 'em andamento', detAnd || 'nenhum no quadro', "nav('andamento')", 'var(--teal)')
     + cx(semInt, 'sem interesse', maisTarde ? maisTarde + ' guardado(s) para ver mais tarde' : 'descartados por você', 'opIrSemInteresse()', 'var(--coral)')
