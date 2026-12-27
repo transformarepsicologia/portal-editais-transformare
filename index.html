@@ -9669,7 +9669,8 @@ function andPainelHTML(itens){
   }).join('') || '<div style="font-size:12.5px; color:var(--ink-dim);">As próximas mudanças de etapa aparecem aqui.</div>';
   const bloco = (t, c) => `<div class="panel" style="margin-bottom:10px;"><div style="font-size:12.5px; font-weight:700; color:var(--gold,#c9a64a); margin-bottom:4px;">${t}</div>${c}</div>`;
   return `<div style="margin-bottom:6px;">
-    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">${kpi('Novos', oc.alertas, oc.alertas ? 'var(--amber)' : '', "nav('alertas')")}${kpi('Aderentes', oc.aderentes, '', "nav('aderentes')")}${kpi('Favoritos', oc.favoritos, '', "nav('favoritos')")}${kpi('Em andamento', abertos.length, '', "nav('andamento')")}</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">${kpi('Novos', oc.alertas, oc.alertas ? 'var(--amber)' : '', "nav('alertas')")}</div>
+    <div id="conta-op-resumo">${(()=>{ try{ return opResumoInner(); }catch(e){ return ''; } })()}</div>
     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">${kpi('Inscritos', (cont.insc || 0) + (cont.aguarda || 0))}${kpi('Docs prontos (média)', media + '%')}${kpi('Atenção (prazos)', atencao, atencao ? 'var(--amber)' : '')}</div>
     ${bloco('Funil por etapa', '<div style="display:flex; flex-direction:column; gap:6px;">' + funil + '</div>')}
     ${bloco('Próximos prazos', prazoHTML)}
