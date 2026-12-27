@@ -6500,9 +6500,8 @@ function renderMinhaConta(){
         </div>
       </div>
       <div>
-        ${(layoutOp() && ehPro()) ? '<div id="conta-op-resumo">' + opResumoInner() + '</div>' : ''}
         <div class="account-stats">
-          ${(layoutOp() && ehPro()) ? '' : `<div class="indicator-card"><div class="num">${ehPro() ? altaAderencia : (todasAderencias.length ? todasAderencias.length : ICONE_CADEADO)}</div><div class="label">${ehPro() ? 'Editais com alta aderência (70%+)' : (todasAderencias.length ? 'Editais ativos com aderência ao seu perfil' : 'Aderência ao seu perfil — Plano Pro')}</div></div>`}
+          <div class="indicator-card"><div class="num">${ehPro() ? altaAderencia : (todasAderencias.length ? todasAderencias.length : ICONE_CADEADO)}</div><div class="label">${ehPro() ? 'Editais com alta aderência (70%+)' : (todasAderencias.length ? 'Editais ativos com aderência ao seu perfil' : 'Aderência ao seu perfil — Plano Pro')}</div></div>
           <div class="indicator-card"><div class="num">${ehPro() ? (melhorAderencia !== null ? melhorAderencia + '%' : '—') : ICONE_CADEADO}</div><div class="label">Maior aderência ao seu perfil${ehPro() ? '' : ' — Plano Pro'}</div></div>
         </div>
 
