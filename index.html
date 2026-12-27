@@ -5143,7 +5143,7 @@ function renderFavoritos(){
     return;
   }
   const pgFav = paginarLista('fav', items, 12, renderFavoritos);
-  pgFav.fatia.forEach(o=>{ const c = renderCard(o); if(ehPro() && userProfile) inserirNotaNoCard(c, calcularAderencia(o, userProfile), o); list.appendChild(c); });
+  pgFav.fatia.forEach(o=>{ const c = renderCard(o); if(layoutOp()) c.insertAdjacentHTML('afterbegin', opStatusChipHTML(o)); if(ehPro() && userProfile) inserirNotaNoCard(c, calcularAderencia(o, userProfile), o); list.appendChild(c); });
   list.appendChild(pgFav.barra);
 }
 /* ---- Piloto: novidades dos favoritos (usuários de teste do plano Pró; rotina diária às 08h no servidor) ---- */
@@ -6500,8 +6500,9 @@ function renderMinhaConta(){
         </div>
       </div>
       <div>
+        ${(layoutOp() && ehPro()) ? '<div id="conta-op-resumo">' + opResumoInner() + '</div>' : ''}
         <div class="account-stats">
-          <div class="indicator-card"><div class="num">${ehPro() ? altaAderencia : (todasAderencias.length ? todasAderencias.length : ICONE_CADEADO)}</div><div class="label">${ehPro() ? 'Editais com alta aderência (70%+)' : (todasAderencias.length ? 'Editais ativos com aderência ao seu perfil' : 'Aderência ao seu perfil — Plano Pro')}</div></div>
+          ${(layoutOp() && ehPro()) ? '' : `<div class="indicator-card"><div class="num">${ehPro() ? altaAderencia : (todasAderencias.length ? todasAderencias.length : ICONE_CADEADO)}</div><div class="label">${ehPro() ? 'Editais com alta aderência (70%+)' : (todasAderencias.length ? 'Editais ativos com aderência ao seu perfil' : 'Aderência ao seu perfil — Plano Pro')}</div></div>`}
           <div class="indicator-card"><div class="num">${ehPro() ? (melhorAderencia !== null ? melhorAderencia + '%' : '—') : ICONE_CADEADO}</div><div class="label">Maior aderência ao seu perfil${ehPro() ? '' : ' — Plano Pro'}</div></div>
         </div>
 
@@ -6639,6 +6640,7 @@ function contaAderentesRender(){
   lista.slice(0,20).forEach(({o, ad})=>{
     const card = renderCard(o);
     inserirNotaNoCard(card, ad, o);
+    if(lo) card.insertAdjacentHTML('afterbegin', opStatusChipHTML(o));
     card.insertAdjacentHTML('beforeend', lo ? opAderBarraHTML(o.id) : adBarraHTML(o.id));
     adBox.appendChild(card);
   });
@@ -9319,7 +9321,49 @@ function opAtalhoTexto(){
   const c = opContagens();
   return c.alertas > 0 ? '<span style="color:var(--amber); font-weight:700;">● ' + c.alertas + (c.alertas === 1 ? ' edital novo para ver' : ' editais novos para ver') + '</span>' : 'Novos, aderentes, favoritos e em andamento';
 }
+/* ---- Resumo das oportunidades (Minha conta) e status em cada item ---- */
+const opNomeEtapa = k => (AND_ETAPAS.find(s=>s.k === k) || {}).n || k;
+function opStatusDe(o){
+  const id = String(o.id), and = _andEst[id], ad = _adEst[id];
+  if(and) return { t:'Em andamento · ' + opNomeEtapa(and), cor:'var(--teal)' };
+  if(ad === 'x') return { t:'Sem interesse', cor:'var(--coral)' };
+  if(ad === 'l') return { t:'Ver mais tarde', cor:'var(--amber)' };
+  if(favoritos.has(o.id)) return { t:'Favorito', cor:'var(--amber)' };
+  if(ad === 'i') return { t:'Tenho interesse', cor:'var(--teal)' };
+  return { t:'Para avaliar', cor:'var(--ink-muted)' };
+}
+function opStatusChipHTML(o){
+  const s = opStatusDe(o);
+  return `<div style="margin:0 0 8px;"><span style="display:inline-block; font-size:12px; font-weight:700; padding:3px 10px; border-radius:999px; border:1px solid ${s.cor}; color:${s.cor};">${esc(s.t)}</span></div>`;
+}
+function opIrSemInteresse(){
+  nav('aderentes');
+  setTimeout(()=>{
+    const d = [...document.querySelectorAll('#conta-aderentes-ocultos details')].find(x=>/Sem interesse/.test(x.textContent.slice(0, 40)));
+    if(d){ d.open = true; d.scrollIntoView({ behavior:'smooth', block:'center' }); }
+  }, 350);
+}
+function opResumoInner(){
+  if(!userProfile) return '';
+  if(!_contaAd.length) { try{ _contaAd = aderentesCalc(); }catch(e){} }
+  const c = opContagens();
+  const altas = _contaAd.filter(x=>x.ad.pct >= 70);
+  const semInt = altas.filter(x=>_adEst[String(x.o.id)] === 'x').length;
+  const maisTarde = altas.filter(x=>_adEst[String(x.o.id)] === 'l').length;
+  const porEtapa = {};
+  andItens().filter(x=>x.e !== 'arq' && x.e !== 'cred').forEach(x=>{ porEtapa[x.e] = (porEtapa[x.e] || 0) + 1; });
+  const detAnd = AND_ETAPAS.filter(e=>porEtapa[e.k]).map(e=>porEtapa[e.k] + ' ' + e.n.toLowerCase()).join(' · ');
+  const lin = (n, t, det, fn, cor) => `<button type="button" onclick="${fn}" style="display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:none; border:0; border-top:1px solid var(--border-soft); padding:10px 2px; cursor:pointer; color:inherit; font:inherit;"><span style="font-size:22px; font-weight:800; min-width:34px; color:${cor};">${n}</span><span style="flex:1;"><span style="font-weight:600;">${t}</span>${det ? `<span style="display:block; font-size:12.5px; color:var(--ink-muted); margin-top:2px;">${det}</span>` : ''}</span><span aria-hidden="true" style="opacity:.6;">›</span></button>`;
+  return `<div class="panel" style="margin:0 0 14px; padding:12px 14px;"><div style="font-size:12.5px; font-weight:700; color:var(--amber); margin-bottom:6px;">SUAS OPORTUNIDADES COM ALTA ADERÊNCIA (70%+): ${altas.length} NO TOTAL</div>`
+    + lin(c.aderentes, 'para avaliar', '', "nav('aderentes')", 'var(--teal)')
+    + lin(c.favoritos, c.favoritos === 1 ? 'favoritado' : 'favoritados', '', "nav('favoritos')", 'var(--amber)')
+    + lin(c.andamento, 'em andamento', detAnd, "nav('andamento')", 'var(--teal)')
+    + lin(semInt, 'sem interesse', maisTarde ? maisTarde + ' guardado(s) para ver mais tarde' : '', 'opIrSemInteresse()', 'var(--coral)')
+    + '</div>';
+}
+function opResumoAtualizar(){ const r = document.getElementById('conta-op-resumo'); if(r) r.innerHTML = opResumoInner(); }
 function opTabsRender(ativa){
+  try{ opResumoAtualizar(); }catch(e){}
   if(ativa) _opAtiva = ativa;
   const hosts = document.querySelectorAll('[data-op-tabs]'); if(!hosts.length) return;
   if(!layoutOp() || !userProfile){ hosts.forEach(h=>h.innerHTML = ''); return; }
