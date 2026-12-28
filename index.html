@@ -2342,6 +2342,11 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
   </div>
 
   <div class="admin-tabpanel" id="admin-tab-editais">
+  <details id="leitura-erro-box" style="margin-top:20px;">
+    <summary style="cursor:pointer; font-size:17px; font-weight:700;">Leitura com erro (PNCP) <span id="leitura-erro-total" style="font-size:13px; color:var(--ink-muted); font-weight:400;"></span></summary>
+    <p style="font-size:13px; color:var(--ink-muted); margin:8px 0;">Editais cuja leitura de itens e arquivos no PNCP falhou 3 vezes. Eles continuam visíveis para os usuários; só o bloco "Dados do PNCP" da ficha não aparece. Aqui é só para você conferir.</p>
+    <div id="leitura-erro-lista"><div style="font-size:13px; color:var(--ink-dim);">Abra para carregar.</div></div>
+  </details>
   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; margin-top:36px; border-top:1px solid var(--border-soft); padding-top:24px; cursor:pointer; user-select:none;" onclick="toggleSecaoAdmin('oportunidades-cadastradas-body','oportunidades-cadastradas-arrow')">
     <div class="section-title" style="font-size:17px; margin:0; display:flex; align-items:center; gap:8px;">
       <span>Oportunidades cadastradas</span>
@@ -7148,6 +7153,35 @@ function remuneracaoAlternar(){
   itens.forEach((li,k) => { if(k >= REM_VISIVEIS) li.style.display = aberto ? 'none' : ''; });
   btn.dataset.aberto = aberto ? '' : '1';
   btn.textContent = aberto ? 'Ver todos os ' + itens.length + ' valores' : 'Recolher';
+}
+/* ---- ADM: editais cuja leitura no PNCP falhou (só consulta; nada é alterado) ---- */
+async function leituraErroCarregar(){
+  const lista = document.getElementById('leitura-erro-lista'); if(!lista || !_sb) return;
+  lista.innerHTML = '<div style="font-size:13px; color:var(--ink-dim);">Carregando…</div>';
+  try{
+    const [pe, pg] = await Promise.all([
+      _sb.from('editais_pncp').select('edital_id, erro, tentativas').is('lido_em', null).not('erro', 'is', null),
+      _sb.from('pregoes_pncp').select('pregao_id, erro, tentativas').is('lido_em', null).not('erro', 'is', null)
+    ]);
+    const eIds = (pe.data || []).map(x=>x.edital_id), gIds = (pg.data || []).map(x=>x.pregao_id);
+    const [ed, gd] = await Promise.all([
+      eIds.length ? _sb.from('editais').select('id, edital, orgao, uf, situacao, prazo, url_pncp').in('id', eIds) : { data: [] },
+      gIds.length ? _sb.from('pregoes_monitorados').select('id, orgao, uf, situacao, prazo, numero_controle, link_pncp').in('id', gIds) : { data: [] }
+    ]);
+    const mE = {}; (ed.data || []).forEach(x=>mE[x.id] = x);
+    const mG = {}; (gd.data || []).forEach(x=>{ if(!mG[x.id]) mG[x.id] = x; });
+    const itens = [];
+    (pe.data || []).forEach(p=>{ const e = mE[p.edital_id]; if(e) itens.push({ tipo:'Credenciamento', erro:p.erro, sit:e.situacao, orgao:e.orgao, num:e.edital, uf:e.uf, prazo:e.prazo, abrir:p.edital_id + 900000, pncp:e.url_pncp }); });
+    (pg.data || []).forEach(p=>{ const g = mG[p.pregao_id]; if(g) itens.push({ tipo:'Pregão', erro:p.erro, sit:g.situacao, orgao:g.orgao, num:g.numero_controle, uf:g.uf, prazo:g.prazo, abrir:null, pncp:g.link_pncp }); });
+    const fechadas = ['Encerrado','Revogado','Anulado','Suspenso','Excluído do PNCP'];
+    const temp = e => /503|tempo/i.test(e || '');
+    const grupo = (t, d, arr) => !arr.length ? '' : `<div style="margin:14px 0 6px;"><div style="font-weight:700;">${t} (${arr.length})</div><div style="font-size:12.5px; color:var(--ink-muted);">${d}</div></div>` + arr.map(x=>`<div class="panel" style="margin-bottom:8px; padding:10px 12px;"><div style="font-size:14px; font-weight:600;">${esc(x.orgao || '—')} <span style="font-weight:400; color:var(--ink-muted);">· ${esc(x.uf || '')}</span></div><div style="font-size:12.5px; color:var(--ink-muted); margin:2px 0 6px;">${esc(x.tipo)} · ${esc(x.num || '')} · ${esc(x.sit || '')}${x.prazo ? ' · prazo ' + esc(String(x.prazo).slice(0, 10).split('-').reverse().join('/')) : ''}</div><div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;"><span style="font-size:12px; font-weight:700; padding:2px 9px; border-radius:999px; border:1px solid var(--amber); color:var(--amber);">${esc(x.erro)}</span>${x.abrir ? `<button class="btn-ghost" style="padding:4px 10px; font-size:12.5px;" onclick="openDetalhe(${x.abrir})">Abrir edital</button>` : ''}${x.pncp ? `<a class="btn-ghost" style="padding:4px 10px; font-size:12.5px;" href="${esc(x.pncp)}" target="_blank" rel="noopener">Abrir no PNCP</a>` : ''}</div></div>`).join('');
+    const conferir = itens.filter(x=>!fechadas.includes(x.sit) && !temp(x.erro));
+    const tentar = itens.filter(x=>!fechadas.includes(x.sit) && temp(x.erro));
+    const baixa = itens.filter(x=>fechadas.includes(x.sit));
+    document.getElementById('leitura-erro-total').textContent = '· ' + itens.length;
+    lista.innerHTML = itens.length ? grupo('Conferir no site do órgão', 'Abertos e com erro 404 ou 410: o número pode estar errado ou o edital foi removido.', conferir) + grupo('Tentar ler de novo', 'Falha temporária do PNCP (503 ou tempo esgotado).', tentar) + grupo('Pode dar baixa', 'Já estão encerrados, revogados ou excluídos do PNCP.', baixa) : '<div style="font-size:13px; color:var(--ink-dim);">Nenhum edital com erro de leitura.</div>';
+  }catch(e){ lista.innerHTML = '<div style="font-size:13px; color:var(--coral);">Não consegui carregar a lista agora.</div>'; }
 }
 function openDetalhe(id){
   currentDetailId = id;
@@ -15619,6 +15653,7 @@ function adminTab(nome){
   if(nome==='pca') pcaCarregar();
   if(nome==='pregoes') pregoesAdminCarregar();
   if(nome==='convenios') convAdmCarregar();
+  if(nome==='editais') leituraErroCarregar();
   if(nome==='dashboard') dashCarregar();
   if(nome==='triagem' && typeof carregarAnalisesProntas === 'function') carregarAnalisesProntas();
   document.querySelectorAll('#admin-tabs .admin-tab').forEach(b=>b.classList.toggle('active', b.dataset.tab === nome));
