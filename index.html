@@ -5002,7 +5002,7 @@ async function avisosGerarFila(silencioso){
       const u = perfilDeLinha(p);
       const crit = critDe(p), comAlerta = temAlerta(p), comPerfil = (u.profs || []).length > 0;
       const novos = abertos
-        .filter(o=>{ const eid = o.id - 900000, c = criado.get(eid); return c && c > p.avisos_whatsapp_desde && !jaTem.has(p.id + ':' + eid); })
+        .filter(o=>{ const eid = o.id - 900000, c = criado.get(eid); return c && c > p.avisos_whatsapp_desde && eRecente(o) && !jaTem.has(p.id + ':' + eid); })
         .map(o=>{
           const ad = comPerfil ? calcularAderencia(o, u) : { pct: null, motivos: [] };
           const profOk = !comPerfil || editalListaProfissao(o, u.profs);   // sem a profissão do cadastro na lista do edital, não há aviso...
@@ -6907,15 +6907,31 @@ function searchFromHome(){
 // tem um <select> próprio, então fica num flag à parte (ver irParaEditaisComFiltro).
 let filtroSomenteComIndice = false;
 let filtroRadar = null; // 'novas7' | 'embreve' — vindos dos Números do Radar
-const DIAS_NOVAS = 7, DIAS_ABRE_EM_BREVE = 7;
+const DIAS_ABRE_EM_BREVE = 7;
 function _diasDesde(txt){ const d = parseDate(txt); if(isNaN(d.getTime())) return null; const h = new Date(); h.setHours(0,0,0,0); return Math.round((h - d)/86400000); }
 // Edital ativo = está recebendo propostas agora.
 function editalAtivo(o){
   return ['Aberto','Próximo do encerramento','Retificado'].includes(situacaoExibida(o));
 }
-function eNovaAberta(o){
+// "Publicado recentemente" conta pela divulgação oficial (PNCP ou site do órgão), nunca pela data de entrada no Radar.
+// A janela depende do período do edital (da publicação ao prazo): mais de 1 ano (ou fluxo contínuo) = 30 dias;
+// 6 meses a 1 ano = 15; 30 dias a 6 meses = 7; menos de 30 dias = só no dia da publicação. Sem prazo informado = 7.
+function janelaNovidade(o){
+  if(o.ehConvenio || o.ehPregao) return 7;   // nesses, "publicacao" é o dia em que entraram no Radar
+  if(o.prazoIndeterminado) return 30;
+  const ini = parseDate(o.publicacao), fim = parseDate(o.prazo);
+  if(isNaN(ini.getTime()) || isNaN(fim.getTime())) return 7;
+  const periodo = Math.round((fim - ini)/86400000);
+  return periodo > 365 ? 30 : periodo >= 180 ? 15 : periodo >= 30 ? 7 : 0;
+}
+function eRecente(o){
   const dias = _diasDesde(o.publicacao);
-  return dias !== null && dias >= 0 && dias <= DIAS_NOVAS && ['Aberto','Próximo do encerramento'].includes(situacaoExibida(o));
+  return dias !== null && dias >= 0 && dias <= janelaNovidade(o);
+}
+// Data oficial para ordenar (sem data vai para o fim).
+function tsPublicacao(o){ const t = parseDate(o.publicacao).getTime(); return isNaN(t) ? 0 : t; }
+function eNovaAberta(o){
+  return eRecente(o) && ['Aberto','Próximo do encerramento'].includes(situacaoExibida(o));
 }
 function eAbreEmBreve(o){
   if(situacaoExibida(o) !== 'Próximo da abertura') return false;
@@ -7001,11 +7017,11 @@ function applyFilters(){
     return true;
   });
 
-  // Convênios entram misturados na ordem de chegada (os editais já vêm do mais novo para o mais antigo).
-  if(!sort && filtradas.some(o=>o.ehConvenio)) filtradas = [...filtradas].sort((x,y)=>String(y.criadoEmISO||'').localeCompare(String(x.criadoEmISO||'')));
+  // Ordem padrão: divulgação oficial mais recente primeiro.
+  if(!sort) filtradas = [...filtradas].sort((a,b)=>tsPublicacao(b)-tsPublicacao(a));
   if(sort === 'prazo') filtradas = [...filtradas].sort(cmpPrazo);
   else if(sort === 'indice') filtradas = [...filtradas].sort((a,b)=>b.indice-a.indice);
-  else if(sort === 'recentes') filtradas = [...filtradas].sort((a,b)=>parseDate(b.publicacao)-parseDate(a.publicacao));
+  else if(sort === 'recentes') filtradas = [...filtradas].sort((a,b)=>tsPublicacao(b)-tsPublicacao(a));
 
   renderFilterChips();
   _listaNavegacao = filtradas.map(o=>o.id);   // usada pelo rodapé da página do edital
@@ -7086,7 +7102,7 @@ function renderFilterChips(){
     temAtivo = true;
     const chip = document.createElement('div');
     chip.className = 'filter-chip';
-    chip.innerHTML = `<span>${filtroRadar === 'novas7' ? 'Novas abertas nos últimos 7 dias' : 'Abrem nos próximos 7 dias'}</span><span class="fc-x">✕</span>`;
+    chip.innerHTML = `<span>${filtroRadar === 'novas7' ? 'Publicadas recentemente' : 'Abrem nos próximos 7 dias'}</span><span class="fc-x">✕</span>`;
     chip.querySelector('.fc-x').onclick = ()=>{ filtroRadar = null; applyFilters(); };
     box.appendChild(chip);
   }
@@ -9507,10 +9523,10 @@ async function opNovCarregar(){
 }
 function opEditaisNovos(){
   if(!userProfile) return [];
-  const corte = Date.now() - 7 * 86400000, min = userProfile.aderenciaMin || 70, temCrit = !alertaSemCriterio();
+  const min = userProfile.aderenciaMin || 70, temCrit = !alertaSemCriterio();
   const out = [];
   oportunidades.forEach(o=>{
-    if(!o.criadoEmISO || new Date(o.criadoEmISO).getTime() < corte) return;
+    if(!o.criadoEmISO || !eRecente(o)) return;
     if(!visivelAoCliente(o) || situacaoExibida(o) === 'Encerrado' || situacaoExibida(o) === 'Excluído do PNCP') return;
     if(sinoVistos.has(o.id) || favoritos.has(o.id) || opEmAndamento(o) || _adEst[String(o.id)]) return;
     let pct = null;
