@@ -2739,7 +2739,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
     </div>
     <div class="panel" style="margin-top:14px;">
       <h4 style="margin:0 0 4px;">Modelos de documentos (Word)</h4>
-      <p style="font-size:12.5px; color:var(--ink-muted); margin:0 0 10px;">Aparecem como botão <strong>📄 Modelo</strong> nos itens do checklist do Plano Pró. Para o usuário preencher na tela, escreva no Word campos entre chaves duplas, como <code>{{nome}}</code>, <code>{{cnpj}}</code>, <code>{{cidade}}</code>. Campos que o Radar já conhece entram sozinhos: nome, empresa, cnpj, registro, cidade, uf, email, whatsapp, profissao, data, orgao, edital. Os demais o usuário digita.</p>
+      <p style="font-size:12.5px; color:var(--ink-muted); margin:0 0 10px;"><strong>Para um edital específico:</strong> abra o edital, toque no <strong>⋯</strong> do item do checklist e escolha <strong>📄 Anexar modelo Word</strong>. Abaixo ficam só os modelos gerais, que aparecem em todo item com certas palavras. Aparecem como botão <strong>📄 Modelo</strong> nos itens do checklist do Plano Pró. Para o usuário preencher na tela, escreva no Word campos entre chaves duplas, como <code>{{nome}}</code>, <code>{{cnpj}}</code>, <code>{{cidade}}</code>. Campos que o Radar já conhece entram sozinhos: nome, empresa, cnpj, registro, cidade, uf, email, whatsapp, profissao, data, orgao, edital. Os demais o usuário digita.</p>
       <div style="display:grid; gap:8px; margin-bottom:10px;">
         <input type="text" id="mod-titulo" maxlength="120" placeholder="Nome do modelo (ex.: Declaração de não vínculo)">
         <input type="text" id="mod-palavras" maxlength="300" placeholder="Em quais itens do checklist aparece? Palavras separadas por vírgula (ex.: declaração de vínculo, nepotismo)">
@@ -4132,6 +4132,7 @@ async function adminLogin(){
   if(!(await adminMfaExigir())){ await _sb.auth.signOut(); setAdminMsg('Código não confirmado. Entre de novo.'); return; }
   adminAuthed = true;
   try{ radarChecarExclusao(); }catch(e){}
+  try{ modelosCarregar(); }catch(e){}
   carregarEditaisSupabase();
   adminFails = 0; passInput.value = ''; setAdminMsg('');
   nav('admin');
@@ -7982,18 +7983,21 @@ let _modelosDocs = [], _modeloAtual = null;
 const MODELO_BUCKET = 'modelos-documentos';
 function _semAcentoM(t){ return String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim(); }
 async function modelosCarregar(){
-  if(!_sb || !userProfile || !(ehPro() || adminAuthed)){ _modelosDocs = []; return; }
+  if(!_sb || !(adminAuthed || (userProfile && ehPro()))){ _modelosDocs = []; return; }
   try{
-    const { data, error } = await _sb.from('modelos_documentos').select('id,titulo,palavras,arquivo_path,arquivo_nome').eq('ativo', true).order('titulo');
+    const { data, error } = await _sb.from('modelos_documentos').select('id,titulo,palavras,arquivo_path,arquivo_nome,edital_id,item_chave').eq('ativo', true).order('titulo');
     _modelosDocs = error ? [] : (data || []);
   }catch(e){ _modelosDocs = []; }
 }
-function modelosDoItem(texto){
+function modelosDoItem(texto, o){
   const t = _semAcentoM(texto); if(!t) return [];
-  return _modelosDocs.filter(m=>String(m.palavras||'').split(',').map(_semAcentoM).filter(Boolean).some(p=>t.indexOf(p) >= 0));
+  const eid = (o && o.id >= 900000) ? o.id - 900000 : null, chave = _chaveDoc(texto);
+  return _modelosDocs.filter(m=>m.edital_id != null
+    ? (eid != null && Number(m.edital_id) === eid && m.item_chave === chave)
+    : String(m.palavras||'').split(',').map(_semAcentoM).filter(Boolean).some(p=>t.indexOf(p) >= 0));
 }
 function modeloBtnHTML(texto, o){
-  const ms = modelosDoItem(texto); if(!ms.length) return '';
+  const ms = modelosDoItem(texto, o); if(!ms.length) return '';
   return ms.map(m=>` <button type="button" class="doc-edit-link" title="Baixar ou preencher o modelo em Word" onclick="event.stopPropagation(); modeloAbrir(${m.id}, ${o ? o.id : 0})">📄 Modelo${ms.length > 1 ? ': ' + esc(m.titulo) : ''}</button>`).join('');
 }
 function _modeloRotulo(k){ const t = String(k).replace(/_/g,' ').trim(); return t.charAt(0).toUpperCase() + t.slice(1); }
@@ -8077,12 +8081,43 @@ async function modeloAdmCarregar(){
   const { data, error } = await _sb.from('modelos_documentos').select('*').order('titulo');
   if(error){ box.textContent = 'Não consegui carregar: ' + error.message; return; }
   box.innerHTML = (data || []).length ? data.map(m=>`<div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; align-items:center; padding:8px 0; border-top:1px solid var(--border);">
-      <div style="min-width:0;"><strong>${esc(m.titulo)}</strong>${m.ativo ? '' : ' <span style="color:var(--amber); font-size:12px;">desativado</span>'}<div style="font-size:12px; color:var(--ink-muted);">Itens: ${esc(m.palavras || '(nenhuma palavra)')}</div></div>
+      <div style="min-width:0;"><strong>${esc(m.titulo)}</strong>${m.ativo ? '' : ' <span style="color:var(--amber); font-size:12px;">desativado</span>'}<div style="font-size:12px; color:var(--ink-muted);">${m.edital_id != null ? 'Anexado a um item do edital ' + m.edital_id : 'Itens: ' + esc(m.palavras || '(nenhuma palavra)')}</div></div>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
-        <button type="button" class="btn-ghost" style="font-size:12px;" onclick="modeloAdmPalavras(${m.id})">Palavras</button>
+        ${m.edital_id != null ? '' : `<button type="button" class="btn-ghost" style="font-size:12px;" onclick="modeloAdmPalavras(${m.id})">Palavras</button>`}
         <button type="button" class="btn-ghost" style="font-size:12px;" onclick="modeloAdmAtivo(${m.id}, ${m.ativo ? 'false' : 'true'})">${m.ativo ? 'Desativar' : 'Ativar'}</button>
         <button type="button" class="btn-ghost" style="font-size:12px;" onclick="modeloAdmExcluir(${m.id})">Excluir</button>
       </div></div>`).join('') : '<div style="color:var(--ink-dim);">Nenhum modelo cadastrado ainda.</div>';
+}
+function modeloAdmAnexarItem(oppId, i){
+  const o = oportunidades.find(x=>x.id === oppId); if(!o || !_sb || oppId < 900000) return;
+  const texto = docsPreview(o.documentos)[i]; if(texto == null) return;
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  inp.onchange = async ()=>{
+    const f = inp.files && inp.files[0]; if(!f) return;
+    if(!/\.docx$/i.test(f.name)){ toast('Use um arquivo Word no formato .docx.'); return; }
+    if(f.size > 5 * 1024 * 1024){ toast('Arquivo acima de 5 MB.'); return; }
+    const titulo = prompt('Nome do modelo (aparece para o usuário):', f.name.replace(/\.docx$/i, '').replace(/[_-]+/g, ' ')); if(!titulo || !titulo.trim()) return;
+    const path = 'modelos/' + Date.now() + '.docx';
+    const up = await _sb.storage.from(MODELO_BUCKET).upload(path, f, { contentType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+    if(up.error){ toast('Não enviou o arquivo: ' + up.error.message); return; }
+    const { error } = await _sb.from('modelos_documentos').insert({ titulo: titulo.trim(), palavras:'', arquivo_path:path, arquivo_nome:f.name, edital_id: oppId - 900000, item_chave: _chaveDoc(texto) });
+    if(error){ try{ await _sb.storage.from(MODELO_BUCKET).remove([path]); }catch(e){} toast('Não gravou: ' + error.message); return; }
+    await modelosCarregar();
+    const alvo = document.getElementById('doc-link-' + oppId + '-' + i); if(alvo) alvo.innerHTML = linkEmitirDocHTML(texto, o, i);
+    let campos = ''; try{ const l = await _modeloLer({ arquivo_path:path }); const c = modeloCampos(Object.values(l.xmls)); campos = c.length ? ' Campos achados: ' + c.join(', ') + '.' : ' Sem campos {{...}}: o usuário só poderá baixar.'; }catch(e){}
+    toast('Modelo anexado a este item.' + campos);
+  };
+  inp.click();
+}
+async function modeloAdmRemoverItem(id){
+  if(!confirm('Remover este modelo do item? O arquivo é apagado.')) return;
+  const m = _modelosDocs.find(x=>x.id === id);
+  const { error } = await _sb.from('modelos_documentos').delete().eq('id', id);
+  if(error){ toast('Não removeu: ' + error.message); return; }
+  if(m && m.arquivo_path){ try{ await _sb.storage.from(MODELO_BUCKET).remove([m.arquivo_path]); }catch(e){} }
+  await modelosCarregar();
+  document.querySelectorAll('[id^="doc-link-"]').forEach(el=>{ try{ const mt = el.id.match(/^doc-link-(\d+)-(\d+)$/); if(!mt) return; const o = oportunidades.find(x=>x.id === +mt[1]); const t = o && docsPreview(o.documentos)[+mt[2]]; if(t != null) el.innerHTML = linkEmitirDocHTML(t, o, +mt[2]); }catch(e){} });
+  toast('Modelo removido.');
 }
 async function modeloAdmAdicionar(){
   const t = document.getElementById('mod-titulo').value.trim(), pal = document.getElementById('mod-palavras').value.trim(), f = (document.getElementById('mod-arquivo').files || [])[0];
@@ -8137,7 +8172,9 @@ function linkEmitirDocHTML(texto, o, i){
                      + bt('', 'Editar o texto deste item do checklist', 'editarItemChecklist', '✎ Editar item')
                      + bt('', 'Dividir este item em dois ou mais itens', 'dividirItemChecklist', '✂ Dividir item')
                      + bt('', 'Cadastrar ou alterar o link deste documento neste edital', 'editarLinkChecklist', '✎ Link do edital')
-                     + (url ? bt('', 'Excluir o link deste documento neste edital', 'excluirLinkChecklist', '🗑 Excluir link do edital') : '') : '';
+                     + (url ? bt('', 'Excluir o link deste documento neste edital', 'excluirLinkChecklist', '🗑 Excluir link do edital') : '')
+                     + bt('', 'Anexar um modelo em Word a este item (o Plano Pró baixa ou preenche)', 'modeloAdmAnexarItem', '📄 Anexar modelo Word')
+                     + modelosDoItem(texto, o).filter(m=>m.edital_id != null).map(m=>` <button type="button" class="doc-edit-link" title="Remover este modelo do item" onclick="event.stopPropagation(); modeloAdmRemoverItem(${m.id})">🗑 Remover modelo: ${esc(m.titulo)}</button>`).join('') : '';
   const ferr = '';
   const anexada = userProfile ? certAnexadaHTML(texto, o) : '';
   // botões pessoais do cliente: renomear, link próprio e botão de anexo (só valem para a conta dele)
@@ -8179,7 +8216,7 @@ function linkEmitirDocHTML(texto, o, i){
     itens += ferrAdm;
     meus += ` <details class="doc-menu" onclick="event.stopPropagation()"><summary title="Mais opções deste item">⋯ <span class="doc-menu-dica">clique aqui</span></summary><div class="doc-menu-lista">${itens}</div></details>`;
   }
-  if(userProfile && ehPro() && typeof modeloBtnHTML === 'function') meus = modeloBtnHTML(texto, o) + meus;
+  if(((userProfile && ehPro()) || adm) && typeof modeloBtnHTML === 'function') meus = modeloBtnHTML(texto, o) + meus;
   if(!url){ const anexJa = !!(userProfile && chaveAnexo && certArqInfo(chaveAnexo)); return anexada + (anexJa ? '' : docBuscaMenuHTML(texto)) + ferr + meus; }
   // com o documento já anexado, o "Emitir aqui" some; ao remover o anexo (venceu), ele volta
   const jaAnexado = !!(userProfile && chaveAnexo && certArqInfo(chaveAnexo));
@@ -10457,7 +10494,7 @@ async function userLogin(){
   document.getElementById('login-senha').value = '';
   if(ADMIN_EMAILS.includes((data.user.email||'').toLowerCase()) && !(await adminMfaExigir())){ await _sb.auth.signOut(); msg.textContent = 'Código não confirmado. Entre de novo.'; return; }
   await carregarPerfilUsuario(data.user);
-  if((data.user.email||'').toLowerCase() && ADMIN_EMAILS.includes(data.user.email.toLowerCase())){ adminAuthed = true; try{ radarChecarExclusao(); }catch(e){} carregarEditaisSupabase(); }
+  if((data.user.email||'').toLowerCase() && ADMIN_EMAILS.includes(data.user.email.toLowerCase())){ adminAuthed = true; try{ radarChecarExclusao(); }catch(e){} try{ modelosCarregar(); }catch(e){} carregarEditaisSupabase(); }
   await loadUserData();
   toast('Bem-vindo(a) de volta' + (userProfile.nome ? ', ' + userProfile.nome.split(' ')[0] : ''));
   nav('minha-conta');
@@ -17158,7 +17195,7 @@ if(_sb){
     if(!authUser) return;
     const email = authUser.email;
     if(email && ADMIN_EMAILS.includes(email.toLowerCase()) && !(await adminMfaExigir())){ await _sb.auth.signOut(); return; }
-    if(email && ADMIN_EMAILS.includes(email.toLowerCase())){ adminAuthed = true; try{ radarChecarExclusao(); }catch(e){} carregarEditaisSupabase(); }
+    if(email && ADMIN_EMAILS.includes(email.toLowerCase())){ adminAuthed = true; try{ radarChecarExclusao(); }catch(e){} try{ modelosCarregar(); }catch(e){} carregarEditaisSupabase(); }
     await carregarPerfilUsuario(authUser);
     await loadUserData();
     updateNavCta(); renderAlertChips(); renderAlertas(); renderBell(); applyFilters();
