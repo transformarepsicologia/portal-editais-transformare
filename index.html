@@ -8847,6 +8847,8 @@ async function ckAtualizarVersao(oid, silencioso, manterOrdem, comReescritos, so
   // 2) notas/links/anexos, ordem e itens removidos acompanham os textos reescritos
   const pess = JSON.parse(JSON.stringify((raw.docsPessoais || {})[oid] || {}));
   if(!comReescritos && !soOrdem){ const vivos = new Set(novos.map(_chaveDoc)); Object.keys(pess).forEach(k=>{ if(!vivos.has(k)) delete pess[k]; }); }   // completa: notas e links de itens que saíram não ficam sobrando
+  // arquivo anexado a um item de texto livre é achado pelo nome do item: guarda a ligação para ele seguir o nome novo
+  d.ren.forEach(([a, b])=>{ const k = certChaveLivre(a); if(certArqInfo(k) && !(pess[a] || {}).certChave) pess[a] = { ...(pess[a] || {}), certChave: k }; });
   d.ren.forEach(([a, b])=>{ if(pess[a] && !pess[b]){ pess[b] = pess[a]; delete pess[a]; } });
   const cks = JSON.parse(JSON.stringify(raw.checklists || {}));
   if(cks[oid]){
