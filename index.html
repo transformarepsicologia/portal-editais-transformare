@@ -4067,7 +4067,9 @@ function prazoCurtoDemais(o){
 const temSelo = o => o.indice != null || !!o.temIndice;
 const soPendenciaDeAuditoria = o => /^Claude \(auditoria/.test(o.problemaPor || '');
 // Edital com problema marcado fica fora do catálogo para todos (inclusive o ADM): ele aparece só no aviso de prioridade da aba Hoje e na aba Editais do ADM.
-const visivelAoCliente = o => (!o.problemaDescricao || soPendenciaDeAuditoria(o)) && (adminAuthed || !prazoCurtoDemais(o));
+// Revogados, anulados e excluídos não aparecem para o cliente (só quem já favoritou continua vendo, para saber o que houve).
+const foraDeCirculacao = o => ['Revogado','Anulado','Excluído do PNCP'].includes(situacaoExibida(o));
+const visivelAoCliente = o => (!o.problemaDescricao || soPendenciaDeAuditoria(o)) && (adminAuthed || !prazoCurtoDemais(o)) && (adminAuthed || !foraDeCirculacao(o) || favoritos.has(o.id));
 let adminAuthed = false; // exige login (Supabase Auth) para acessar o painel administrativo
 let adminFails = 0, adminLockedUntil = 0;
 
@@ -6833,7 +6835,7 @@ function populateSelects(){
   reconstruirOpcoesSelect(fp, ordenarComPresentes(PUBLICOS, valoresPresentesEmOportunidades(o=>o.aceitaContratacao)));
 
   const fs = document.getElementById('f-sit');
-  reconstruirOpcoesSelect(fs, ordenarComPresentes(SITUACOES, valoresPresentesEmOportunidades(o=>situacaoExibida(o))));
+  reconstruirOpcoesSelect(fs, ordenarComPresentes(SITUACOES, valoresPresentesEmOportunidades(o=>(adminAuthed || !foraDeCirculacao(o)) ? situacaoExibida(o) : '')));
 
   const fu = document.getElementById('f-uf');
   const ufAtual = fu.value;
@@ -6995,6 +6997,8 @@ function applyFilters(){
 
   let filtradas = oportunidades.filter(o=>{
     if(!visivelAoCliente(o)) return false;
+    // Na pesquisa, nem o ADM vê esses, a não ser que filtre pela situação.
+    if(foraDeCirculacao(o) && !(adminAuthed && sit.includes(situacaoExibida(o)))) return false;
     if(prof.length && !prof.some(p=>o.profissoes.map(profNorm).includes(profNorm(p)))) return false;
     if(tipo && o.tipo !== tipo) return false;
     if(o.ehPregao) return false;   // pregões só aparecem em Minha conta, entre os aderentes
