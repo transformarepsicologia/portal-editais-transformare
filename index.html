@@ -3309,7 +3309,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
     <div id="modelo-campos"></div>
     <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
       <button type="button" class="btn-primary" id="modelo-btn-preenchido" onclick="modeloBaixar(true)">Baixar preenchido</button>
-      <button type="button" class="btn-ghost" onclick="modeloBaixar(false)">Baixar em branco</button>
+      <button type="button" class="btn-ghost" onclick="modeloBaixar(false)">⬇ Baixar o arquivo em Word</button>
     </div>
     <p style="font-size:11.5px; color:var(--ink-dim); margin-top:10px;">O arquivo é gerado no seu aparelho. Confira o texto antes de usar, porque cada edital pode pedir ajustes.</p>
   </div>
@@ -8149,7 +8149,6 @@ async function modeloAbrir(id, oid){
     document.getElementById('modelo-sub').textContent = c.length ? 'Confira os campos e baixe o documento já preenchido. Se preferir, baixe em branco e edite no Word.' : 'Este modelo não tem campos para preencher. Baixe e edite no Word.';
     document.getElementById('modelo-campos').innerHTML = c.map(k=>`<div class="form-row"><label>${esc(_modeloRotulo(k))}</label><input type="text" data-mod-campo="${esc(k)}" value="${esc(_modeloAtual.auto[k] || '')}"></div>`).join('');
     document.getElementById('modelo-btn-preenchido').style.display = c.length ? '' : 'none';
-    modeloRenderVisual(l.blob);
   }catch(e){ document.getElementById('modelo-sub').textContent = e.message || 'Não consegui abrir o modelo.'; }
 }
 async function modeloBaixarOriginal(id){
