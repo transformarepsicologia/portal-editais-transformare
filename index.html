@@ -5432,12 +5432,14 @@ function empresaCertidoesHTML(e, pre){
   if(!ehPro()){
     esquerda = '<div class="emp-card cert-emitir-card" style="margin-top:10px;"><div style="font-weight:700; margin-bottom:4px;">Certidões</div>' + travaProHTML('Links para emitir as certidões: disponível no Plano Transformare Pro') + '</div>';
   } else {
+    const todosX = certOutrosItens(pre);
     const itCerts = certOrdenar([
       ...certs.map(c=>({ chave:c.chave, html:certLinhaHTML(c, pre) })),
+      ...todosX.filter(x=>certNoGrupoCerts(x.chave)),
       { chave:'municipal', html:certMunicipaisHTML(e, pre) },
       { chave:'conselho', html:certLinhaHTML({ chave:'conselho', nome:'Certidão negativa do conselho profissional', url:'' }, pre) }
     ].filter(x=>x.html));
-    const itOutros = certOrdenar(certOutrosItens(pre));
+    const itOutros = certOrdenar(todosX.filter(x=>!certNoGrupoCerts(x.chave)));
     const nota = '<div style="font-size:11.5px; opacity:.75; margin-top:8px;">Os links levam aos portais oficiais; a emissão é feita lá, com o CNPJ da empresa.' + (pre === 'perfil' ? ' Marque a data de vencimento de cada certidão para ser avisado. Ordem: as vencidas e as que vencem primeiro ficam no alto.' : '') + '</div>';
     const corpoCerts = '<div style="display:flex; flex-direction:column; gap:10px;">' + itCerts.map(x=>x.html).join('') + '</div>' + nota;
     const corpoOutros = '<div style="display:flex; flex-direction:column; gap:10px;">' + itOutros.map(x=>x.html).join('') + '</div>'
@@ -5571,8 +5573,21 @@ async function certExcluirDoc(chave){
   const nomes = { ...(raw.certidoesNomes || {}) }; delete nomes[chave];
   const venc = { ...(raw.certidoesVenc || {}) }; delete venc[chave];
   const semv = { ...(raw.certidoesSemVal || {}) }; delete semv[chave];
-  if(!(await certGravarRaw({ certidoesArq: mapa, docsExtras: ex, certidoesNomes: nomes, certidoesVenc: venc, certidoesSemVal: semv }))){ toast('Não foi possível excluir agora.'); return; }
+  const grp = { ...(raw.certidoesGrupo || {}) }; delete grp[chave];
+  if(!(await certGravarRaw({ certidoesArq: mapa, docsExtras: ex, certidoesNomes: nomes, certidoesVenc: venc, certidoesSemVal: semv, certidoesGrupo: grp }))){ toast('Não foi possível excluir agora.'); return; }
   certRefazerCadastro(); toast('Documento excluído.');
+}
+// Documentos criados pela pessoa podem ficar em "Certidões" ou em "Outros documentos" (certidoesGrupo)
+function certNoGrupoCerts(chave){ return (((userProfile && userProfile.documentosRaw) || {}).certidoesGrupo || {})[chave] === 'certs'; }
+async function certMoverDoc(chave){
+  if(!userProfile || !_sb) return;
+  const raw = userProfile.documentosRaw || {};
+  const grupo = { ...(raw.certidoesGrupo || {}) };
+  const paraCerts = !certNoGrupoCerts(chave);
+  if(paraCerts) grupo[chave] = 'certs'; else delete grupo[chave];
+  if(!(await certGravarRaw({ certidoesGrupo: grupo }))){ toast('Não foi possível mover agora.'); return; }
+  _certSec[paraCerts ? 'certs' : 'outros'] = true;
+  certRefazerCadastro(); toast(paraCerts ? 'Movido para Certidões.' : 'Movido para Outros documentos.');
 }
 function certOutrosItens(pre){
   if(pre !== 'perfil' || !userProfile) return [];
@@ -5591,7 +5606,7 @@ function certLinhaHTML(c, pre){
   const avisoPt = logado ? (c.aviso || ((PORTAIS_DOCS.find(x=>x.chave === c.chave) || {}).aviso) || '') : '';
   const emDia = !vencida && logado && (!!iso || sem || !!certArqInfo(c.chave));   // verde: tem data válida, é sem validade ou está anexado
   return `<div class="cert-card${vencida ? ' cert-vencida' : (emDia ? ' cert-ok' : '')}">
-    ${(()=>{ const nm = logado ? certNomeDe(c.chave, c.nome) : c.nome; const edit = logado ? ` <span data-cert-nome="${c.chave}" data-nome="${esc(nm)}" style="white-space:nowrap;"><a href="#" title="Editar nome" style="color:var(--teal); font-size:12.5px; text-decoration:none;" onclick="certRenomear('${c.chave}'); return false;">✎ Renomear</a>${String(c.chave).indexOf('x_') === 0 ? ` · <a href="#" style="color:#e8756a; font-size:12.5px; text-decoration:none;" onclick="certExcluirDoc('${c.chave}'); return false;">Excluir</a>` : ''}</span>` : ''; return (c.url ? `<a class="cert-titulo" href="${c.url}" target="_blank" rel="noopener" style="color:var(--teal); text-decoration:none;">${esc(nm)} ↗</a>` : `<span class="cert-titulo">${esc(nm)}</span>`) + edit; })()}
+    ${(()=>{ const nm = logado ? certNomeDe(c.chave, c.nome) : c.nome; const edit = logado ? ` <span data-cert-nome="${c.chave}" data-nome="${esc(nm)}" style="white-space:nowrap;"><a href="#" title="Editar nome" style="color:var(--teal); font-size:12.5px; text-decoration:none;" onclick="certRenomear('${c.chave}'); return false;">✎ Renomear</a>${String(c.chave).indexOf('x_') === 0 ? ` · <a href="#" style="color:var(--teal); font-size:12.5px; text-decoration:none;" onclick="certMoverDoc('${c.chave}'); return false;">⇄ ${certNoGrupoCerts(c.chave) ? 'Mover para Outros documentos' : 'Mover para Certidões'}</a> · <a href="#" style="color:#e8756a; font-size:12.5px; text-decoration:none;" onclick="certExcluirDoc('${c.chave}'); return false;">Excluir</a>` : ''}</span>` : ''; return (c.url ? `<a class="cert-titulo" href="${c.url}" target="_blank" rel="noopener" style="color:var(--teal); text-decoration:none;">${esc(nm)} ↗</a>` : `<span class="cert-titulo">${esc(nm)}</span>`) + edit; })()}
     ${avisoPt && !emDia ? '<div>' + avisoPortalHTML(avisoPt) + '</div>' : ''}
     ${podeAnotar ? `<div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:4px; font-size:12.5px;">${sem ? '<span style="color:var(--ink-muted);">✔ Sem validade</span>' : `<label for="cert-${c.chave}">Vence em</label><input type="date" id="cert-${c.chave}" value="${esc(iso)}" onchange="salvarCertidao('${c.chave}', this.value)" style="max-width:160px; color-scheme:light dark;"> ${iso ? '' : ` <span class="cert-dias" style="color:var(--ink-dim);">ou em <input type="number" min="1" max="3650" placeholder="dias" onkeydown="if(event.key==='Enter') salvarCertidaoDias('${c.chave}', this.value)" onchange="salvarCertidaoDias('${c.chave}', this.value)" style="width:62px; font-size:12px;"> dias</span>`}<span id="cert-st-${c.chave}">${certStatusHTML(c.chave, iso)}</span>`}<label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; color:var(--ink-muted);"><input type="checkbox" ${sem ? 'checked' : ''} onchange="certSemValidade('${c.chave}', this.checked)"> Sem validade</label></div>` : ''}
     ${podeAnexar ? `<div id="cert-arq-${c.chave}" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:4px;">${certArqHTML(c.chave)}</div>` : ''}
@@ -6359,7 +6374,8 @@ function certResumo(){
   const raw = (userProfile && userProfile.documentosRaw) || {};
   const arq = raw.certidoesArq || {}, venc = raw.certidoesVenc || {};
   const anexadas = CERT_COM_ANEXO.filter(k=>arq[k]).length;
-  const datas = CERT_COM_DATA.filter(k=>venc[k]).map(k=>({ k, d:new Date(venc[k] + 'T12:00:00'), iso:venc[k] }))
+  const chavesData = [...CERT_COM_DATA, ...Object.keys(venc).filter(k=>String(k).indexOf('x_') === 0)];   // inclui os documentos que a pessoa adicionou
+  const datas = chavesData.filter(k=>venc[k]).map(k=>({ k, d:new Date(venc[k] + 'T12:00:00'), iso:venc[k] }))
     .map(x=>({ ...x, falta: Math.round((x.d - new Date()) / 86400000) })).sort((a,b)=>a.d - b.d);
   return { anexadas, total: CERT_COM_ANEXO.length, datas, vencidas: datas.filter(x=>x.falta < 0), proxima: datas.find(x=>x.falta >= 0) || null };
 }
@@ -6372,7 +6388,8 @@ function certCardHTML(){
   else {
     const r = certResumo();
     linha1 = r.anexadas + ' de ' + r.total + ' anexadas · ' + r.datas.length + ' com vencimento marcado';
-    const nome = k=>CERT_ROTULOS[k] || k;
+    const rawC = userProfile.documentosRaw || {};
+    const nome = k=>CERT_ROTULOS[k] || certNomeDe(k, ((rawC.docsExtras || {})[k] || {}).rotulo || 'Documento');
     const q = x=>x.d.toLocaleDateString('pt-BR');
     if(r.vencidas.length){ aviso = '⚠ ' + (r.vencidas.length === 1 ? nome(r.vencidas[0].k) + ' venceu em ' + q(r.vencidas[0]) : r.vencidas.length + ' certidões vencidas') + (r.proxima ? ' · próxima: ' + nome(r.proxima.k) + ' em ' + q(r.proxima) : ''); cor = 'var(--danger,#e07b6a)'; }
     else if(r.proxima && r.proxima.falta <= 30){ aviso = '⚠ ' + nome(r.proxima.k) + ' vence ' + (r.proxima.falta === 0 ? 'hoje' : 'em ' + r.proxima.falta + ' dia' + (r.proxima.falta === 1 ? '' : 's')) + ' (' + q(r.proxima) + ')'; cor = 'var(--gold,#D4AE5C)'; }
