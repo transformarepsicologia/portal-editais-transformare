@@ -8277,6 +8277,8 @@ function linkEmitirDocHTML(texto, o, i){
   const bt = (cls, titulo, fn, rotulo) => ` <button type="button" class="doc-edit-link${cls ? ' ' + cls : ''}" title="${titulo}" onclick="event.stopPropagation(); ${fn}(${o.id}, ${iJs})">${rotulo}</button>`;
   // ferramentas do administrador: ficam no menu ⋯ (vale para todos os usuários deste edital)
   const ferrAdm = adm ? '<div class="doc-menu-sep adm-only">Administrador · vale para todos</div>'
+                     + bt('adm-only', 'Subir este item uma posição na lista oficial (vale para todos)', 'ckSubir', '⬆ Subir')
+                     + bt('adm-only', 'Descer este item uma posição na lista oficial (vale para todos)', 'ckDescer', '⬇ Descer')
                      + bt('adm-only', 'Editar o texto deste item do checklist', 'editarItemChecklist', '✎ Editar item')
                      + bt('adm-only', 'Dividir este item em dois ou mais itens', 'dividirItemChecklist', '✂ Dividir item')
                      + bt('adm-only', 'Cadastrar ou alterar o link deste documento neste edital', 'editarLinkChecklist', '✎ Link do edital')
@@ -9153,7 +9155,27 @@ async function ckMover(oid, i, dir){
   li.scrollIntoView({ block:'nearest', behavior:'smooth' });
   await ckSalvarOrdemLista(li.parentElement);
 }
+/* ADM: a ordem escolhida vira a ordem oficial do edital, para todos os usuários (as marcações de cada pessoa acompanham o item) */
+function admOrdemNova(o, ul){
+  const docs = o.documentos || [];
+  const nova = [...ul.children].map(li=>{ const m = li.id.match(/^doc-item-\d+-(\d+)$/); return m ? docs[+m[1]] : null; });
+  if(nova.some(x=>x == null) || nova.length !== docs.length) return null;
+  return nova;
+}
+async function admSalvarOrdemOficial(oid, ul){
+  const o = oportunidades.find(x=>x.id === oid); if(!o || !_sb || oid < 900000) return;
+  const nova = admOrdemNova(o, ul);
+  if(!nova){ toast('Não consegui ler a ordem. Recarregue o edital.'); return; }
+  if(JSON.stringify(nova) === JSON.stringify(o.documentos)) return;
+  const { data, error } = await _sb.from('editais').update({ documentos: nova }).eq('id', oid - 900000).select('id');
+  if(error || !data || !data.length){ toast('Não gravou a ordem' + (error ? ' (' + error.message + ')' : '')); openDetalhe(oid); return; }
+  o.documentos = nova; o.documentosPadrao = false;
+  openDetalhe(oid);
+  toast('Ordem oficial salva');
+  perguntarAvisoChecklist(oid);
+}
 async function ckSalvarOrdemLista(ul){
+  { const ma = ul.id && ul.id.match(/^adm-doc-list-(\d+)$/); if(ma){ await admSalvarOrdemOficial(+ma[1], ul); return; } }
   if(ul.dataset && ul.dataset.qual){
     const ids = [...ul.children].map(li=>li.dataset.ckId).filter(Boolean);
     if(await ckGravar(+ul.dataset.oid, c=>{ ckReordenarLista(c, ul.dataset.qual, ids); })) toast('Ordem salva');
@@ -9168,8 +9190,9 @@ async function ckSalvarOrdemLista(ul){
 }
 document.addEventListener('pointerdown', e=>{
   if(e.pointerType === 'mouse' && e.button !== 0) return;
-  const li = e.target.closest && e.target.closest('ul.doc-list[id^="doc-list-"] > li, ul.doc-list[data-qual] > li');
-  if(!li || typeof ckPode !== 'function' || !ckPode()) return;
+  const li = e.target.closest && e.target.closest('ul.doc-list[id^="doc-list-"] > li, ul.doc-list[data-qual] > li, ul.doc-list[id^="adm-doc-list-"] > li');
+  const ehAdm = !!(li && li.parentElement.id.indexOf('adm-doc-list-') === 0 && typeof adminAuthed !== 'undefined' && adminAuthed);
+  if(!li || (!ehAdm && (typeof ckPode !== 'function' || !ckPode()))) return;
   if(e.target.closest('button, a, input, label, select, textarea, summary, details, .doc-check')) return;
   ckDragLimpar();
   _drag = { li, ul: li.parentElement, x: e.clientX, y: e.clientY, id: e.pointerId, ativo: false };
