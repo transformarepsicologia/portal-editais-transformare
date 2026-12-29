@@ -7443,6 +7443,7 @@ function openDetalhe(id){
           ${ehPro() ? `<button type="button" class="btn-ghost" id="btn-baixar-docs-${o.id}" style="padding:5px 12px; font-size:12.5px; margin:0 0 10px;" onclick="baixarDocsEdital(${o.id})" title="Baixa todos os arquivos anexados neste checklist em uma pasta (arquivo ZIP) com o nome do edital">⬇ Baixar todos os documentos</button>` : ''}
           ${ehPro() ? `<button type="button" class="btn-ghost" id="btn-email-docs-${o.id}" style="padding:5px 12px; font-size:12.5px; margin:0 0 10px;" onclick="enviarEmailBanca(${o.id})" title="Abre um rascunho de e-mail para a banca avaliadora, com os dados do edital e a lista dos documentos já anexados">✉ Enviar por e-mail</button>` : ''}
           ${(o.origemSupabase && typeof adminAuthed !== 'undefined' && adminAuthed) ? '<div id="pasta-edital-' + o.id + '"></div>' : ''}
+          ${(o.origemSupabase && typeof adminAuthed !== 'undefined' && adminAuthed) ? '<div id="aviso-ck-' + o.id + '"></div>' : ''}
           ${(()=>{ const docsVisiveis = docsPreview(o.documentos); const ocultos = o.documentos.length - docsVisiveis.length; const _sairam = ckSairamSet(o); return `
           <div id="doc-progress-${o.id}">${docProgressHTML(o.id, docsVisiveis, checks)}</div>
           ${ckBarraHTML(o.id, 'oficial')}
@@ -7491,6 +7492,7 @@ function openDetalhe(id){
   renderOutrosEditais(id, el);
   if(o.origemSupabase || o.ehPregao) carregarDadosPncp(o);
   if(o.origemSupabase && typeof adminAuthed !== 'undefined' && adminAuthed) carregarPastaEdital(o.id);   // ADM: link da pasta do Drive deste edital
+  if(o.origemSupabase && typeof adminAuthed !== 'undefined' && adminAuthed) carregarAvisoChecklist(o.id);   // ADM: aviso de checklist aguardando confirmação
   nav('detalhe');
   if(userProfile){ (_adEstUser === userProfile.id ? Promise.resolve() : adEstCarregar()).then(detalheInteresseRender); }
   try{ opAvisoLeitura(id); }catch(e){}
@@ -8238,6 +8240,31 @@ async function excluirLinkChecklist(oppId, i){
   if(alvo) alvo.innerHTML = linkEmitirDocHTML(texto, o, i);
   toast('Link excluído');
 }
+/* ADM: mudou o checklist, o aviso aos usuários só sai com confirmação. Fica pendente até responder. */
+async function _infoAvisoChecklist(oppId){
+  if(!_sb || oppId < 900000) return null;
+  const { data, error } = await _sb.rpc('aviso_checklist_info', { p_edital: oppId - 900000 });
+  return error ? null : data;
+}
+async function carregarAvisoChecklist(oppId){
+  const info = await _infoAvisoChecklist(oppId);
+  const el = document.getElementById('aviso-ck-' + oppId); if(!el) return;
+  el.innerHTML = !(info && info.pendente) ? '' : `<div class="atencao-box" style="margin:0 0 12px;">🔔 <strong>Checklist alterado: usuários ainda não avisados.</strong> Pessoas a avisar: ${Number(info.pessoas) || 0}. Termine os anexos e depois avise.
+    <div style="margin-top:8px; display:flex; gap:8px; flex-wrap:wrap;"><button type="button" class="btn-primary" style="padding:7px 14px; font-size:13px;" onclick="responderAvisoChecklist(${oppId}, true)">Avisar usuários</button>
+    <button type="button" class="btn-ghost" style="padding:7px 14px; font-size:13px;" onclick="responderAvisoChecklist(${oppId}, false)">Não avisar</button></div></div>`;
+}
+async function responderAvisoChecklist(oppId, avisar){
+  if(!confirm(avisar ? 'Enviar agora o aviso de checklist atualizado aos usuários deste edital?' : 'Descartar o aviso desta alteração? Ninguém será avisado.')) return;
+  const { data, error } = await _sb.rpc('responder_aviso_checklist', { p_edital: oppId - 900000, p_avisar: avisar });
+  if(error){ toast('Não foi possível (' + error.message + ')'); return; }
+  toast(avisar ? 'Aviso enviado. Pessoas avisadas: ' + data + '. WhatsApp fica na fila do ADM.' : 'Aviso descartado');
+  carregarAvisoChecklist(oppId);
+}
+async function perguntarAvisoChecklist(oppId){
+  const info = await _infoAvisoChecklist(oppId);
+  if(!info || !info.pendente) return;
+  if(confirm('Checklist atualizado. Avisar os usuários agora? (' + info.pessoas + ' a avisar)\n\nCancelar = decidir depois (o botão fica na tela do edital).')) await responderAvisoChecklist(oppId, true);
+}
 async function editarItemChecklist(oppId, i){
   const o = oportunidades.find(x=>x.id===oppId); if(!o || !_sb || oppId < 900000) return;
   const lista = [...(o.documentos || [])]; const texto = lista[i]; if(texto == null) return;
@@ -8258,6 +8285,7 @@ async function editarItemChecklist(oppId, i){
   o.documentos = lista; o.documentosPadrao = false;
   openDetalhe(oppId);
   toast('Item do checklist salvo');
+  perguntarAvisoChecklist(oppId);
 }
 /* Dividir um item em dois. O texto vem com uma sugestão de corte; o ponto de corte é marcado com " || ".
    A segunda parte já vem com o título do item (o que vem antes dos dois-pontos), para continuar claro. */
@@ -8291,7 +8319,8 @@ async function dividirItemChecklist(oppId, i){
   }
   o.documentos = lista; o.documentosPadrao = false;
   openDetalhe(oppId);
-  toast('Item dividido em ' + partes.length + '. Quem usa este checklist vê o aviso de lista atualizada.');
+  toast('Item dividido em ' + partes.length + '.');
+  perguntarAvisoChecklist(oppId);
 }
 // Só para o próprio usuário: a primeira parte fica no lugar do item (renomeado) e as demais entram como itens dele, logo abaixo da lista
 async function dividirItemPessoal(oid, i){
@@ -12651,6 +12680,7 @@ async function saveAdminForm(){
       toast(aviso);
       await afTextoSalvar(idReal);
       await afFecharRascunhoAoSalvar();
+      perguntarAvisoChecklist(900000 + Number(idReal));
     }
   } else {
     toast(editingId ? 'Oportunidade atualizada e salva neste navegador' : 'Oportunidade criada e salva neste navegador');
