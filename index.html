@@ -8093,6 +8093,9 @@ async function modeloAdmCarregar(){
 function modeloAdmAnexarItem(oppId, i){
   const o = oportunidades.find(x=>x.id === oppId); if(!o || !_sb || oppId < 900000) return;
   const texto = docsPreview(o.documentos)[i]; if(texto == null) return;
+  _modeloAnexarTexto(oppId, texto, async ()=>{ const alvo = document.getElementById('doc-link-' + oppId + '-' + i); if(alvo) alvo.innerHTML = linkEmitirDocHTML(texto, o, i); });
+}
+function _modeloAnexarTexto(oppId, texto, depois){
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   inp.onchange = async ()=>{
     const f = inp.files && inp.files[0]; if(!f) return;
@@ -8105,7 +8108,7 @@ function modeloAdmAnexarItem(oppId, i){
     const { error } = await _sb.from('modelos_documentos').insert({ titulo: titulo.trim(), palavras:'', arquivo_path:path, arquivo_nome:f.name, edital_id: oppId - 900000, item_chave: _chaveDoc(texto) });
     if(error){ try{ await _sb.storage.from(MODELO_BUCKET).remove([path]); }catch(e){} toast('Não gravou: ' + error.message); return; }
     await modelosCarregar();
-    const alvo = document.getElementById('doc-link-' + oppId + '-' + i); if(alvo) alvo.innerHTML = linkEmitirDocHTML(texto, o, i);
+    try{ if(depois) await depois(); }catch(e){}
     let campos = ''; try{ const l = await _modeloLer({ arquivo_path:path }); const c = modeloCampos(Object.values(l.xmls)); campos = c.length ? ' Campos achados: ' + c.join(', ') + '.' : ' Sem campos {{...}}: o usuário só poderá baixar.'; }catch(e){}
     toast('Modelo anexado a este item.' + campos);
   };
@@ -11068,10 +11071,23 @@ function removeAfRemuneracao(i){
   renderAfRemuneracaoList();
 }
 
+function afModelosDoItemHTML(texto){
+  if(typeof editingId === 'undefined' || !editingId || editingId < 900000) return '';
+  const ms = modelosDoItem(texto, { id: editingId }).filter(m=>m.edital_id != null);
+  return ms.map(m=>` <span style="display:inline-block; font-size:11.5px; color:var(--teal); border:1px solid var(--border); border-radius:8px; padding:1px 6px; margin-top:3px;">📄 ${esc(m.titulo)} <a href="#" style="color:var(--coral);" title="Remover este modelo" onclick="event.preventDefault(); modeloAdmRemoverItem(${m.id}).then(()=>renderAfDocList())">×</a></span>`).join('');
+}
+function afModeloBtnHTML(i){
+  if(typeof editingId === 'undefined' || !editingId || editingId < 900000) return '';
+  return `<button type="button" class="af-item-btn" onclick="afModeloAnexar(${i})" title="Anexar modelo Word a este item (o Plano Pró baixa ou preenche)">📄</button>`;
+}
+function afModeloAnexar(i){
+  const t = afDocumentos[i]; if(t == null || !editingId || editingId < 900000) return;
+  _modeloAnexarTexto(editingId, t, async ()=>{ renderAfDocList(); });
+}
 function renderAfDocList(){
   const ul = document.getElementById('af-doc-list');
   ul.innerHTML = afDocumentos.length
-    ? afDocumentos.map((d,i)=>`<li class="af-item-row"><span>${d}</span><div><button type="button" class="af-item-btn" onclick="editAfDocumento(${i})" title="Editar">✎</button><button type="button" class="af-item-btn del" onclick="removeAfDocumento(${i})" title="Remover">×</button></div></li>`).join('')
+    ? afDocumentos.map((d,i)=>`<li class="af-item-row"><span>${d}${afModelosDoItemHTML(d)}</span><div>${afModeloBtnHTML(i)}<button type="button" class="af-item-btn" onclick="editAfDocumento(${i})" title="Editar">✎</button><button type="button" class="af-item-btn del" onclick="removeAfDocumento(${i})" title="Remover">×</button></div></li>`).join('')
     : `<li class="af-item-empty">Nenhum documento adicionado ainda.</li>`;
 }
 // Divide um texto com vários documentos em itens: por linha, por ";" ou — quando vem tudo corrido —
