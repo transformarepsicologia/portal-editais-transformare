@@ -7434,7 +7434,8 @@ function openDetalhe(id){
           <p style="font-size:14.5px; margin:0; line-height:1.6; color:var(--ink-muted); white-space:pre-line;">${o.requisitos || 'Não informado.'}</p>
         </div>
 
-        ${(()=>{ const _mo = motivoChecklistOculto(o); return _mo ? `<div class="panel" style="font-size:13.5px; color:var(--ink-muted);"><h4><span class="dot"></span>Documentação necessária</h4><p style="margin:0 0 8px; line-height:1.5;">Não mostramos o checklist de documentos porque ${_mo}.</p><button type="button" class="btn-ghost" style="padding:5px 12px; font-size:12.5px;" onclick="mostrarChecklistForcado(${o.id})">Ver mesmo assim</button></div>` : `
+        ${visaoToggleHTML(o)}
+        ${(()=>{ if(visaoAdmEdital(o)) return admChecklistPanelHTML(o); const _mo = motivoChecklistOculto(o); return _mo ? `<div class="panel" style="font-size:13.5px; color:var(--ink-muted);"><h4><span class="dot"></span>Documentação necessária</h4><p style="margin:0 0 8px; line-height:1.5;">Não mostramos o checklist de documentos porque ${_mo}.</p><button type="button" class="btn-ghost" style="padding:5px 12px; font-size:12.5px;" onclick="mostrarChecklistForcado(${o.id})">Ver mesmo assim</button></div>` : `
         <div class="panel">
           <h4><span class="dot"></span>Documentação necessária</h4>
           <div class="doc-resumo" id="hero-check-${o.id}"></div>
@@ -7979,6 +7980,49 @@ function docMenuRenomear(oid, i){
   if(!confirm('Renomear este item só para você?\n\n"' + (t || '') + '"')) return;
   pessoalNome(oid, i);
 }
+/* ================= VISÃO DO EDITAL: Transformare (como usuário) x Administrador =================
+   Visão administrador: só a lista oficial do edital, com as ferramentas de edição (nada da conta pessoal). Visão Transformare: o edital como o usuário vê. */
+let _visaoAdm = true;
+try{ _visaoAdm = localStorage.getItem('radar_visao_adm') !== '0'; }catch(e){}
+function visaoAdmEdital(o){ return !!(o && o.origemSupabase && typeof adminAuthed !== 'undefined' && adminAuthed && _visaoAdm); }
+function visaoToggleHTML(o){
+  if(!(o && o.origemSupabase && typeof adminAuthed !== 'undefined' && adminAuthed)) return '';
+  const b = (ativo, rot, v)=>`<button type="button" class="${ativo ? 'btn-primary' : 'btn-ghost'}" style="padding:6px 12px; font-size:12.5px;" onclick="visaoAdmSet(${v ? 'true' : 'false'}, ${o.id})">${rot}</button>`;
+  return `<div class="panel" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:10px 12px;"><span style="font-size:12.5px; color:var(--ink-muted);">Ver este edital como:</span>${b(!_visaoAdm, '👤 Transformare (usuário)', false)}${b(_visaoAdm, '🛠 Administrador', true)}</div>`;
+}
+function visaoAdmSet(v, oid){
+  _visaoAdm = !!v; try{ localStorage.setItem('radar_visao_adm', v ? '1' : '0'); }catch(e){}
+  openDetalhe(oid);
+}
+function admChecklistPanelHTML(o){
+  const docs = docsPreview(o.documentos);
+  const itens = docs.map((d, i)=>{
+    const ms = modelosDoItem(d, o).filter(m=>m.edital_id != null);
+    const bt = (t, fn, r)=>`<button type="button" class="doc-edit-link" title="${t}" onclick="event.stopPropagation(); ${fn}(${o.id}, ${i})">${r}</button>`;
+    const link = (o.linksDocs || {})[_chaveDoc(d)];
+    return `<li style="display:block; padding:9px 10px; border:1px solid var(--border); border-radius:10px; margin:0 0 6px; list-style:none;">
+      <div style="font-size:14px; line-height:1.4;"><span style="color:var(--ink-dim); font-size:12px;">${i + 1}.</span> ${esc(d)}</div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; align-items:center;">
+        ${bt('Editar o texto deste item (vale para todos)', 'editarItemChecklist', '✎ Editar')}${bt('Dividir em dois ou mais itens', 'dividirItemChecklist', '✂ Dividir')}${bt('Cadastrar ou alterar o link deste documento neste edital', 'editarLinkChecklist', '🔗 Link' + (link ? ' ✓' : ''))}${bt('Anexar um modelo em Word (o Plano Pró baixa ou preenche)', 'modeloAdmAnexarItem', '📄 Anexar modelo Word')}
+        ${ms.map(m=>`<span style="font-size:12px; color:var(--teal); border:1px solid var(--border); border-radius:8px; padding:1px 6px;">📄 ${esc(m.titulo)} <a href="#" style="color:var(--coral);" title="Remover este modelo" onclick="event.preventDefault(); modeloAdmRemoverItem(${m.id})">×</a></span>`).join('')}
+      </div></li>`;
+  }).join('');
+  return `<div class="panel" id="adm-ck-${o.id}">
+    <h4><span class="dot"></span>Documentação necessária · visão administrador</h4>
+    <p style="font-size:12.5px; color:var(--ink-muted); margin:0 0 10px;">Aqui você edita a lista oficial deste edital, que vale para todos os usuários. Nada da conta da Transformare aparece ou é alterado nesta visão.</p>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin:0 0 10px;"><button type="button" class="btn-ghost" style="padding:5px 12px; font-size:12.5px;" onclick="openAdminForm(${o.id})">✎ Editar edital (incluir ou remover itens)</button></div>
+    <div id="pasta-edital-${o.id}"></div><div id="aviso-ck-${o.id}"></div>
+    <ul style="padding:0; margin:0;">${itens || '<li style="list-style:none; color:var(--ink-dim);">Nenhum documento cadastrado.</li>'}</ul>
+  </div>`;
+}
+function admCkRefresh(oid){
+  const o = oportunidades.find(x=>x.id === oid), el = document.getElementById('adm-ck-' + oid); if(!o || !el) return;
+  const idPasta = document.getElementById('pasta-edital-' + oid), idAviso = document.getElementById('aviso-ck-' + oid);
+  const guardaP = idPasta ? idPasta.innerHTML : '', guardaA = idAviso ? idAviso.innerHTML : '';
+  el.outerHTML = admChecklistPanelHTML(o);
+  const p2 = document.getElementById('pasta-edital-' + oid), a2 = document.getElementById('aviso-ck-' + oid);
+  if(p2) p2.innerHTML = guardaP; if(a2) a2.innerHTML = guardaA;
+}
 /* ================= MODELOS DE DOCUMENTOS (Word) no checklist =================
    O ADM envia um .docx com campos {{assim}}; o usuário Pró baixa em branco ou preenche na tela e baixa pronto. O arquivo é montado no aparelho. */
 let _modelosDocs = [], _modeloAtual = null;
@@ -8093,7 +8137,7 @@ async function modeloAdmCarregar(){
 function modeloAdmAnexarItem(oppId, i){
   const o = oportunidades.find(x=>x.id === oppId); if(!o || !_sb || oppId < 900000) return;
   const texto = docsPreview(o.documentos)[i]; if(texto == null) return;
-  _modeloAnexarTexto(oppId, texto, async ()=>{ const alvo = document.getElementById('doc-link-' + oppId + '-' + i); if(alvo) alvo.innerHTML = linkEmitirDocHTML(texto, o, i); });
+  _modeloAnexarTexto(oppId, texto, async ()=>{ const alvo = document.getElementById('doc-link-' + oppId + '-' + i); if(alvo) alvo.innerHTML = linkEmitirDocHTML(texto, o, i); admCkRefresh(oppId); });
 }
 function _modeloAnexarTexto(oppId, texto, depois){
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -8122,6 +8166,7 @@ async function modeloAdmRemoverItem(id){
   if(m && m.arquivo_path){ try{ await _sb.storage.from(MODELO_BUCKET).remove([m.arquivo_path]); }catch(e){} }
   await modelosCarregar();
   document.querySelectorAll('[id^="doc-link-"]').forEach(el=>{ try{ const mt = el.id.match(/^doc-link-(\d+)-(\d+)$/); if(!mt) return; const o = oportunidades.find(x=>x.id === +mt[1]); const t = o && docsPreview(o.documentos)[+mt[2]]; if(t != null) el.innerHTML = linkEmitirDocHTML(t, o, +mt[2]); }catch(e){} });
+  document.querySelectorAll('[id^="adm-ck-"]').forEach(el=>{ try{ admCkRefresh(+el.id.replace('adm-ck-', '')); }catch(e){} });
   toast('Modelo removido.');
 }
 async function modeloAdmAdicionar(){
@@ -8161,7 +8206,7 @@ async function modeloAdmExcluir(id){
 }
 function _chaveDoc(texto){ return String(texto||'').normalize('NFC').replace(/\s+/g,' ').trim().toLowerCase(); }
 function linkEmitirDocHTML(texto, o, i){
-  const adm = (o && o.origemSupabase && typeof adminAuthed !== 'undefined' && adminAuthed && typeof i !== 'string');
+  const adm = (o && o.origemSupabase && typeof adminAuthed !== 'undefined' && adminAuthed && typeof i !== 'string' && _visaoAdm);
   if(!ehPro()) return '';
   const ov = o && o.linksDocs ? o.linksDocs[_chaveDoc(texto)] : undefined;
   let url = null;
