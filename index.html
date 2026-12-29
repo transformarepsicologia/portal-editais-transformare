@@ -1780,13 +1780,13 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
 <!-- ===================== MEUS EDITAIS EM ANDAMENTO (piloto) ===================== -->
 <section class="view" id="view-painel">
   <button class="back-link" onclick="nav('minha-conta')">← Voltar à minha conta</button>
-  <div class="page-head"><span class="eyebrow">Piloto</span><h2>📊 Dashboard de oportunidades</h2><p>Veja de uma vez o que é novo, o que é aderente e como está cada edital em andamento.</p></div>
+  <div class="page-head"><span class="eyebrow">Plano Pró</span><h2>📊 Dashboard de oportunidades</h2><p>Veja de uma vez o que é novo, o que é aderente e como está cada edital em andamento.</p></div>
   <div class="op-tabs" data-op-tabs></div>
   <div id="painel-op"></div>
 </section>
 <section class="view" id="view-andamento">
   <button class="back-link" onclick="nav('minha-conta')">← Voltar à minha conta</button>
-  <div class="page-head"><span class="eyebrow">Piloto</span><h2>Meus editais em andamento</h2><p>Acompanhe cada edital da primeira conversa até o credenciamento.</p></div>
+  <div class="page-head"><span class="eyebrow">Plano Pró</span><h2>Meus editais em andamento</h2><p>Acompanhe cada edital da primeira conversa até o credenciamento.</p></div>
   <div class="op-tabs" data-op-tabs></div>
   <div id="and-resumo" class="caption" style="margin:-6px 0 10px;"></div>
   <div id="and-etapas" style="display:flex; gap:6px; overflow-x:auto; padding:2px 2px 10px;"></div>
@@ -1797,7 +1797,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
 <!-- ===================== ADERENTES (aba de Minhas oportunidades) ===================== -->
 <section class="view" id="view-aderentes">
   <button class="back-link" onclick="nav('minha-conta')">← Voltar à minha conta</button>
-  <div class="page-head"><span class="eyebrow">Piloto</span><h2>Editais aderentes</h2><p>Os editais que mais combinam com o seu perfil.</p></div>
+  <div class="page-head"><span class="eyebrow">Plano Pró</span><h2>Editais aderentes</h2><p>Os editais que mais combinam com o seu perfil.</p></div>
   <div class="op-tabs" data-op-tabs></div>
   <p class="section-sub" style="margin-bottom:16px;">Mostra o quanto cada edital combina com o seu perfil. Abaixo de cada edital você vê os pontos positivos e o que verificar para chegar à nota máxima. <span id="conta-aderentes-mais"></span></p>
   <div id="conta-aderentes-aviso"></div>
@@ -9663,7 +9663,7 @@ const AND_ETAPAS = [
   { k:'insc', n:'Inscrito' }, { k:'aguarda', n:'Aguardando resultado' }, { k:'cred', n:'Credenciado' }, { k:'arq', n:'Arquivado' }];
 let _andHist = [];   // últimas movimentações do quadro (só contas de teste)
 let _andEst = {}, _andUser = null, _andAtual = null, _andDatas = {};   // _andDatas[edital] = { s: 'aaaa-mm-dd' (pedido enviado), p: 'aaaa-mm-dd' (prazo para resposta) }
-const painelTeste = () => !!(typeof userProfile !== 'undefined' && userProfile && userProfile.teste) || (typeof adminAuthed !== 'undefined' && adminAuthed);
+const painelTeste = () => !!(typeof userProfile !== 'undefined' && userProfile && (userProfile.teste || userProfile.plano === 'essencial')) || (typeof adminAuthed !== 'undefined' && adminAuthed);   // Dashboard, histórico e quadro: todo o Plano Pró (e teste/ADM)
 async function andHistGravar(id, de, para){
   if(!painelTeste() || !_sb || !userProfile || de === para) return;
   _andHist.unshift({ edital_key: String(id), de: de || null, para, em: new Date().toISOString() }); _andHist = _andHist.slice(0, 30);
