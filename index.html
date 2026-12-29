@@ -8703,10 +8703,11 @@ function ckAtualizarSozinho(){
   oportunidades.forEach(o=>{
     if(!o.documentosNovos || _ckAuto.has(o.id)) return;
     const d = ckMapaVersao(o.documentos, o.documentosNovos, true);
-    if(d.novosItens.length || !d.removidos.length) return;
-    if(ckOrdemSalva(o.id).length) return;   // quem montou uma ordem própria escolhe pelo aviso
+    if(d.novosItens.length) return;
+    const soOrdem = !d.removidos.length;   // mesmos documentos, só em outra ordem: tudo da pessoa acompanha, sem perguntar
+    if(!soOrdem && ckOrdemSalva(o.id).length) return;   // quem montou uma ordem própria escolhe pelo aviso
     _ckAuto.add(o.id);
-    ckAtualizarVersao(o.id, true);
+    ckAtualizarVersao(o.id, true, soOrdem, false, soOrdem);
   });
 }
 // itens da lista antiga que não existem mais na lista atualizada (usado para avisar na tela)
@@ -8749,7 +8750,7 @@ function ckBannerVersaoHTML(o){
     ${ckOrdemSalva(o.id).length ? `<label style="display:flex; gap:6px; align-items:center; margin-top:8px; font-size:12.5px;"><input type="checkbox" id="ck-mo-${o.id}"> Manter a minha ordem (em vez da ordem do edital)</label>` : ''}</div>`;
 }
 function ckClicarAtualizar(oid, comReescritos){ const c = document.getElementById('ck-mo-' + oid); ckAtualizarVersao(oid, false, !!(c && c.checked), !!comReescritos); }
-async function ckAtualizarVersao(oid, silencioso, manterOrdem, comReescritos){
+async function ckAtualizarVersao(oid, silencioso, manterOrdem, comReescritos, soOrdem){
   const o = oportunidades.find(x=>x.id === oid); if(!o || !o.documentosNovos || !userProfile) return;
   const base = o.documentos, novos = o.documentosNovos, d = ckMapaVersao(base, novos, !comReescritos);
   const raw = userProfile.documentosRaw || {};
@@ -8758,13 +8759,13 @@ async function ckAtualizarVersao(oid, silencioso, manterOrdem, comReescritos){
   Object.keys(antes).forEach(k=>{ if(/^\d+$/.test(k)){ const j = d.mapa[Number(k)]; if(j != null && j >= 0) depois[j] = antes[k]; } else depois[k] = antes[k]; });
   // 2) notas/links/anexos, ordem e itens removidos acompanham os textos reescritos
   const pess = JSON.parse(JSON.stringify((raw.docsPessoais || {})[oid] || {}));
-  if(!comReescritos){ const vivos = new Set(novos.map(_chaveDoc)); Object.keys(pess).forEach(k=>{ if(!vivos.has(k)) delete pess[k]; }); }   // completa: notas e links de itens que saíram não ficam sobrando
+  if(!comReescritos && !soOrdem){ const vivos = new Set(novos.map(_chaveDoc)); Object.keys(pess).forEach(k=>{ if(!vivos.has(k)) delete pess[k]; }); }   // completa: notas e links de itens que saíram não ficam sobrando
   d.ren.forEach(([a, b])=>{ if(pess[a] && !pess[b]){ pess[b] = pess[a]; delete pess[a]; } });
   const cks = JSON.parse(JSON.stringify(raw.checklists || {}));
   if(cks[oid]){
     const troca = t => { const r = d.ren.find(x=>x[0] === t); return r ? r[1] : t; };
     if(manterOrdem && Array.isArray(cks[oid].ordem)) cks[oid].ordem = cks[oid].ordem.map(troca); else delete cks[oid].ordem;   // padrão: segue a ordem da lista atualizada do edital
-    if(!comReescritos) cks[oid].removidos = [];
+    if(!comReescritos && !soOrdem) cks[oid].removidos = [];
     else if(Array.isArray(cks[oid].removidos)) cks[oid].removidos = cks[oid].removidos.map(troca);
   }
   const copia = { ...(raw.checklistAnterior || {}), [oid]: { em: new Date().toISOString(), lista: base, marcados: antes, pessoais: (raw.docsPessoais || {})[oid] || null, ajustes: (raw.checklists || {})[oid] || null } };   // nada se perde: a lista e as marcações de antes ficam guardadas
@@ -8772,7 +8773,7 @@ async function ckAtualizarVersao(oid, silencioso, manterOrdem, comReescritos){
   docChecks[oid] = depois; await storeSet(ukey('docChecks'), docChecks);
   if(!(await salvarChecklistNaConta(oid, { lista_base: null }))){ if(silencioso) _ckAuto.delete(oid); else toast('Não foi possível atualizar agora. Tente de novo.'); return; }
   o.documentos = novos; delete o.documentosNovos; delete _listaBase[oid];
-  toast(silencioso ? 'Checklist atualizado: itens repetidos ou que saíram do edital foram retirados da sua lista.' : 'Checklist atualizado. Confira os itens: talvez seja preciso anexar algum documento novamente.');
+  if(!soOrdem) toast(silencioso ? 'Checklist atualizado: itens repetidos ou que saíram do edital foram retirados da sua lista.' : 'Checklist atualizado. Confira os itens: talvez seja preciso anexar algum documento novamente.');
   if(currentDetailId === oid) openDetalhe(oid);
   try{ opTabsRender(); }catch(e){}
 }
