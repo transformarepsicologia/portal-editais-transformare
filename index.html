@@ -3303,7 +3303,9 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
     <h3 style="margin-bottom:4px;" id="modelo-titulo">Modelo</h3>
     <p id="modelo-sub" style="font-size:13px; color:var(--ink-muted); margin-bottom:10px;"></p>
     <details id="modelo-previa-box" open style="margin:0 0 10px;"><summary style="cursor:pointer; font-size:13px; font-weight:700;">Ver o documento</summary>
+      <div id="modelo-visual" style="display:none; max-height:380px; overflow:auto; background:#fff; color:#000; border-radius:10px; margin-top:6px; padding:6px;"></div>
       <div id="modelo-previa" style="max-height:220px; overflow-y:auto; font-size:12.5px; line-height:1.5; white-space:pre-wrap; background:var(--bg-elevated); border:1px solid var(--border); border-radius:10px; padding:10px 12px; margin-top:6px;"></div></details>
+    <div id="modelo-status" style="font-size:12.5px; margin:8px 0 0; min-height:16px;"></div>
     <div id="modelo-campos"></div>
     <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
       <button type="button" class="btn-primary" id="modelo-btn-preenchido" onclick="modeloBaixar(true)">Baixar preenchido</button>
@@ -8098,6 +8100,36 @@ function _modeloValoresAuto(o){
   const cnpjF = cnpj.length === 14 ? cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : cnpj;
   return { nome: p.nome || '', empresa: ex.empresa || p.empresa || '', cnpj: cnpjF, registro: p.registro || '', cidade: ex.cidade || p.cidade || '', uf: p.uf || '', email: p.email || '', whatsapp: p.whatsapp || '', profissao: (p.profs || [])[0] || '', data: _dataExtensoHoje(), orgao: (o && o.orgao) || '', edital: (o && o.edital) || '' };
 }
+function _carregarScript(url){
+  return new Promise((ok, erro)=>{ const el = document.createElement('script'); el.src = url; el.onload = ok; el.onerror = ()=>erro(new Error('script')); document.head.appendChild(el); });
+}
+function _modeloStatus(txt, ruim){ const el = document.getElementById('modelo-status'); if(el){ el.textContent = txt || ''; el.style.color = ruim ? 'var(--coral)' : 'var(--ink-muted)'; } }
+/* Mostra o documento com a formatação do Word (biblioteca docx-preview); se não carregar, fica o texto simples */
+async function modeloRenderVisual(blob){
+  const box = document.getElementById('modelo-visual'); if(!box) return false;
+  try{
+    if(typeof JSZip === 'undefined') await _carregarScript('https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js');
+    if(typeof docx === 'undefined' || !docx.renderAsync) await _carregarScript('https://cdn.jsdelivr.net/npm/docx-preview@0.3.3/dist/docx-preview.min.js');
+    box.innerHTML = '';
+    await docx.renderAsync(blob, box, null, { className:'docx-previa', inWrapper:false, ignoreWidth:true, ignoreHeight:true, breakPages:false });
+    box.style.display = 'block';
+    const prev = document.getElementById('modelo-previa'); if(prev) prev.style.display = 'none';
+    return true;
+  }catch(e){ box.style.display = 'none'; const prev = document.getElementById('modelo-previa'); if(prev) prev.style.display = ''; return false; }
+}
+/* Baixa o arquivo pelo endereço temporário do servidor (mais seguro em celular e no app instalado); se falhar, monta no aparelho */
+async function modeloBaixarArquivo(m, nome){
+  nome = nome || m.arquivo_nome || ((m.titulo || 'modelo').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-') + '.docx');
+  try{
+    const { data, error } = await _sb.storage.from(MODELO_BUCKET).createSignedUrl(m.arquivo_path, 120, { download: nome });
+    if(!error && data && data.signedUrl){ const a = document.createElement('a'); a.href = data.signedUrl; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove(); return true; }
+  }catch(e){}
+  const { data, error } = await _sb.storage.from(MODELO_BUCKET).download(m.arquivo_path);
+  if(error || !data) return false;
+  const url = URL.createObjectURL(data), el = document.createElement('a');
+  el.href = url; el.download = nome; document.body.appendChild(el); el.click(); el.remove(); setTimeout(()=>URL.revokeObjectURL(url), 4000);
+  return true;
+}
 async function modeloAbrir(id, oid){
   const m = _modelosDocs.find(x=>x.id === id); if(!m) return;
   const o = oportunidades.find(x=>x.id === oid);
@@ -8106,6 +8138,7 @@ async function modeloAbrir(id, oid){
   document.getElementById('modelo-sub').textContent = 'Carregando o modelo…';
   document.getElementById('modelo-campos').innerHTML = '';
   document.getElementById('modelo-previa').textContent = '';
+  { const v = document.getElementById('modelo-visual'); if(v){ v.innerHTML = ''; v.style.display = 'none'; } _modeloStatus(''); const pv = document.getElementById('modelo-previa'); if(pv) pv.style.display = ''; }
   openModal('modelo-modal');
   try{
     const l = await _modeloLer(m);
@@ -8116,19 +8149,24 @@ async function modeloAbrir(id, oid){
     document.getElementById('modelo-sub').textContent = c.length ? 'Confira os campos e baixe o documento já preenchido. Se preferir, baixe em branco e edite no Word.' : 'Este modelo não tem campos para preencher. Baixe e edite no Word.';
     document.getElementById('modelo-campos').innerHTML = c.map(k=>`<div class="form-row"><label>${esc(_modeloRotulo(k))}</label><input type="text" data-mod-campo="${esc(k)}" value="${esc(_modeloAtual.auto[k] || '')}"></div>`).join('');
     document.getElementById('modelo-btn-preenchido').style.display = c.length ? '' : 'none';
+    modeloRenderVisual(l.blob);
   }catch(e){ document.getElementById('modelo-sub').textContent = e.message || 'Não consegui abrir o modelo.'; }
 }
 async function modeloBaixarOriginal(id){
   const m = _modelosDocs.find(x=>x.id === id); if(!m){ toast('Modelo não encontrado.'); return; }
-  const { data, error } = await _sb.storage.from(MODELO_BUCKET).download(m.arquivo_path);
-  if(error || !data){ toast('Não consegui abrir o arquivo.'); return; }
-  const url = URL.createObjectURL(data), el = document.createElement('a');
-  el.href = url; el.download = m.arquivo_nome || ((m.titulo || 'modelo').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-') + '.docx');
-  document.body.appendChild(el); el.click(); el.remove(); setTimeout(()=>URL.revokeObjectURL(url), 4000);
+  const ok = await modeloBaixarArquivo(m);
+  toast(ok ? 'Arquivo enviado para o seu aparelho. Veja em Downloads.' : 'Não consegui baixar o arquivo.');
 }
 async function modeloBaixar(preenchido){
   const a = _modeloAtual; if(!a) return;
+  if(!preenchido){
+    _modeloStatus('Preparando o arquivo…');
+    const ok = await modeloBaixarArquivo(a.m, (a.m.titulo || 'modelo').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-') + '-em-branco.docx');
+    _modeloStatus(ok ? 'Arquivo enviado para o seu aparelho. Veja em Downloads.' : 'Não consegui baixar. Tente de novo ou avise a Transformare.', !ok);
+    return;
+  }
   try{
+    _modeloStatus('Montando o documento…');
     const l = await _modeloLer(a.m);
     let blob = l.blob;
     if(preenchido){
@@ -8139,7 +8177,8 @@ async function modeloBaixar(preenchido){
     const url = URL.createObjectURL(blob), el = document.createElement('a');
     el.href = url; el.download = (a.m.titulo || 'modelo').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-') + (preenchido ? '' : '-em-branco') + '.docx';
     document.body.appendChild(el); el.click(); el.remove(); setTimeout(()=>URL.revokeObjectURL(url), 4000);
-  }catch(e){ toast(e.message || 'Não consegui gerar o arquivo.'); }
+    _modeloStatus('Documento preenchido enviado para o seu aparelho. Veja em Downloads.');
+  }catch(e){ _modeloStatus(e.message || 'Não consegui gerar o arquivo.', true); }
 }
 /* ---- ADM: cadastrar e gerenciar os modelos ---- */
 async function modeloAdmCarregar(){
