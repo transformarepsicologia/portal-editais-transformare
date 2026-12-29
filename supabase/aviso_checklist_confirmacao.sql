@@ -29,12 +29,19 @@ begin
       union select dd.user_id from aderentes_dispensados dd where dd.edital_key = cid::text and dd.estado = 'i'
     ) u join usuarios_perfil p on p.id = u.user_id and p.plano = 'essencial'
     on conflict (user_id, edital_id) do update set lista_base = coalesce(checklist_docs.lista_base, excluded.lista_base);
-    -- só mudou a ordem (mesmos documentos): não há o que avisar
-    if (select array_agg(k order by k) from (select lower(btrim(regexp_replace(normalize(x), '\s+', ' ', 'g'))) k from unnest(o) x) a)
-       is distinct from
-       (select array_agg(k order by k) from (select lower(btrim(regexp_replace(normalize(x), '\s+', ' ', 'g'))) k from unnest(coalesce(new.documentos, '{}')) x) b) then
-      insert into avisos_checklist_pendentes(edital_id) values (new.id) on conflict (edital_id) do nothing;
-    end if;
+    -- só mudou a ordem ou o nome de itens (confirmado pelo ADM): não há o que avisar
+    declare
+      ant text[]; nov text[]; m record;
+    begin
+      select coalesce(array_agg(lower(btrim(regexp_replace(normalize(x), '\s+', ' ', 'g')))), '{}') into ant from unnest(o) x;
+      select coalesce(array_agg(lower(btrim(regexp_replace(normalize(x), '\s+', ' ', 'g')))), '{}') into nov from unnest(coalesce(new.documentos, '{}')) x;
+      for m in select de, para from checklist_renomeacoes where edital_id = new.id order by id loop
+        if m.de = any(ant) and not (m.de = any(nov)) and m.para = any(nov) then ant := array_replace(ant, m.de, m.para); end if;
+      end loop;
+      if (select array_agg(k order by k) from unnest(ant) k) is distinct from (select array_agg(k order by k) from unnest(nov) k) then
+        insert into avisos_checklist_pendentes(edital_id) values (new.id) on conflict (edital_id) do nothing;
+      end if;
+    end;
   exception when others then
     raise warning 'checklist: falha ao guardar a lista anterior no edital %: %', new.id, sqlerrm;
   end;

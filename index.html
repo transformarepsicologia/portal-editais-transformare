@@ -8265,6 +8265,37 @@ async function perguntarAvisoChecklist(oppId){
   if(!info || !info.pendente) return;
   if(confirm('Checklist atualizado. Avisar os usuários agora? (' + info.pessoas + ' a avisar)\n\nCancelar = decidir depois (o botão fica na tela do edital).')) await responderAvisoChecklist(oppId, true);
 }
+/* Ajuste de nome de item: é o mesmo documento. Diferença só de escrita (acento, pontuação, "de/do/conforme") vale direto; na dúvida, pergunta ao ADM. */
+const _ckRenomes = {};   // edital (id do cliente) -> [[nome antigo, nome novo]]
+const _docPalavras = t => String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').split(' ').filter(w=>w && !/^(de|da|do|das|dos|o|os|as|conforme)$/.test(w));
+function ckParesAjuste(antigos, novos, perguntar){
+  const a = (antigos || []).map(_chaveDoc), n = (novos || []).map(_chaveDoc);
+  const saiu = a.filter(t=>!n.includes(t)), entrou = n.filter(t=>!a.includes(t)), pares = [];
+  const usar = (d, x) => { pares.push([d, x]); entrou.splice(entrou.indexOf(x), 1); };
+  const resto = saiu.filter(d=>{ const x = entrou.find(y=>_docPalavras(y).join(' ') === _docPalavras(d).join(' ')); if(x){ usar(d, x); return false; } return true; });
+  const unico = resto.length === 1 && entrou.length === 1 && a.length === n.length;
+  const sim = (x, y) => { const A = new Set(_docPalavras(x)), B = new Set(_docPalavras(y)); let c = 0; A.forEach(w=>{ if(B.has(w)) c++; }); return c / (A.size + B.size - c || 1); };
+  resto.forEach(d=>{
+    const x = entrou.slice().sort((p,q)=>sim(d,q) - sim(d,p))[0];
+    if(x && (unico || sim(d, x) >= 0.4) && perguntar('É o MESMO documento, só com ajuste de nome?\n\nAntes: ' + d + '\n\nDepois: ' + x + '\n\nOK = sim, o que já foi marcado e anexado continua.\nCancelar = não, é um documento diferente.')) usar(d, x);
+  });
+  return pares;
+}
+async function ckRegistrarAjustes(oppId, antigos, novos){
+  const pares = ckParesAjuste(antigos, novos, m => confirm(m));
+  if(!pares.length) return;
+  const { error } = await _sb.rpc('registrar_renomeacoes_checklist', { p_edital: oppId - 900000, p_pares: pares });
+  if(error) toast('Não registrou o ajuste de nome (' + error.message + ')');
+}
+async function ckCarregarRenomes(){
+  try{
+    const ids = Object.keys(_listaBase).map(Number).filter(k=>k >= 900000).map(k=>k - 900000);
+    if(!ids.length) return;
+    const { data } = await _sb.from('checklist_renomeacoes').select('edital_id,de,para').in('edital_id', ids).order('id');
+    Object.keys(_ckRenomes).forEach(k=>delete _ckRenomes[k]);
+    (data || []).forEach(r=>{ (_ckRenomes[r.edital_id + 900000] = _ckRenomes[r.edital_id + 900000] || []).push([r.de, r.para]); });
+  }catch(e){}
+}
 async function editarItemChecklist(oppId, i){
   const o = oportunidades.find(x=>x.id===oppId); if(!o || !_sb || oppId < 900000) return;
   const lista = [...(o.documentos || [])]; const texto = lista[i]; if(texto == null) return;
@@ -8274,6 +8305,7 @@ async function editarItemChecklist(oppId, i){
   if(!v){ toast('O texto não pode ficar vazio'); return; }
   if(v === texto) return;
   lista[i] = v;
+  await ckRegistrarAjustes(oppId, o.documentos, lista);
   const { data, error } = await _sb.from('editais').update({ documentos: lista }).eq('id', oppId - 900000).select('id');
   if(error || !data || !data.length){ toast('Não gravou o item' + (error ? ' (' + error.message + ')' : '')); return; }
   // o link próprio do item acompanha o novo texto
@@ -8702,7 +8734,7 @@ function ckAtualizarSozinho(){
   if(!userProfile || !userProfile.id){ setTimeout(()=>{ try{ ckAtualizarSozinho(); }catch(e){} }, 2500); return; }
   oportunidades.forEach(o=>{
     if(!o.documentosNovos || _ckAuto.has(o.id)) return;
-    const d = ckMapaVersao(o.documentos, o.documentosNovos, true);
+    const d = ckMapaVersao(o.documentos, o.documentosNovos, true, _ckRenomes[o.id]);
     if(d.novosItens.length) return;
     const soOrdem = !d.removidos.length;   // mesmos documentos, só em outra ordem: tudo da pessoa acompanha, sem perguntar
     if(!soOrdem && ckOrdemSalva(o.id).length) return;   // quem montou uma ordem própria escolhe pelo aviso
@@ -8713,12 +8745,19 @@ function ckAtualizarSozinho(){
 // itens da lista antiga que não existem mais na lista atualizada (usado para avisar na tela)
 function ckSairamSet(o){
   if(!o || !o.documentosNovos) return new Set();
-  try{ return new Set(ckMapaVersao(o.documentos, o.documentosNovos, true).removidos); }catch(e){ return new Set(); }
+  try{ return new Set(ckMapaVersao(o.documentos, o.documentosNovos, true, _ckRenomes[o.id]).removidos); }catch(e){ return new Set(); }
 }
 // compara a lista da pessoa com a nova: mesmo texto acompanha o item; texto reescrito no mesmo lugar também
-function ckMapaVersao(base, novos, exato){
+function ckMapaVersao(base, novos, exato, pares){
   const b = base.map(_normDoc), n = novos.map(_normDoc), mapa = new Array(b.length).fill(-1), usado = new Array(n.length).fill(false), ren = [];
   b.forEach((t,i)=>{ const j = n.findIndex((x,jj)=>!usado[jj] && x === t); if(j >= 0){ mapa[i] = j; usado[j] = true; } });
+  if(pares && pares.length) b.forEach((t,i)=>{   // nome ajustado e confirmado pelo ADM (pode ter mudado mais de uma vez)
+    if(mapa[i] !== -1) return;
+    const vistos = [t];
+    for(let v = 0; v < vistos.length; v++) pares.forEach(([d, p])=>{ if(d === vistos[v] && !vistos.includes(p)) vistos.push(p); });
+    const j = n.findIndex((x,jj)=>!usado[jj] && vistos.includes(x));
+    if(j >= 0){ mapa[i] = j; usado[j] = true; ren.push([t, n[j]]); }
+  });
   if(exato) return { mapa, ren, novosItens: novos.filter((_,j)=>!usado[j]), removidos: base.filter((_,i)=>mapa[i] === -1) };   // atualização completa: só o mesmo texto acompanha
   // texto reescrito: liga ao item novo mais parecido (palavras em comum), mesmo que a posição tenha mudado
   const pal = t => new Set(t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,' ').split(' ').filter(w=>w.length > 2));
@@ -8734,7 +8773,7 @@ function ckMapaVersao(base, novos, exato){
 }
 function ckBannerVersaoHTML(o){
   if(!o.documentosNovos || !userProfile) return '';
-  const d = ckMapaVersao(o.documentos, o.documentosNovos, true), dr = ckMapaVersao(o.documentos, o.documentosNovos, false);
+  const d = ckMapaVersao(o.documentos, o.documentosNovos, true, _ckRenomes[o.id]), dr = ckMapaVersao(o.documentos, o.documentosNovos, false, _ckRenomes[o.id]);
   const partes = [];
   if(d.novosItens.length) partes.push(d.novosItens.length + (d.novosItens.length === 1 ? ' item novo' : ' itens novos'));
   if(d.removidos.length) partes.push(d.removidos.length + (d.removidos.length === 1 ? ' item que saiu' : ' itens que saíram'));
@@ -8752,7 +8791,7 @@ function ckBannerVersaoHTML(o){
 function ckClicarAtualizar(oid, comReescritos){ const c = document.getElementById('ck-mo-' + oid); ckAtualizarVersao(oid, false, !!(c && c.checked), !!comReescritos); }
 async function ckAtualizarVersao(oid, silencioso, manterOrdem, comReescritos, soOrdem){
   const o = oportunidades.find(x=>x.id === oid); if(!o || !o.documentosNovos || !userProfile) return;
-  const base = o.documentos, novos = o.documentosNovos, d = ckMapaVersao(base, novos, !comReescritos);
+  const base = o.documentos, novos = o.documentosNovos, d = ckMapaVersao(base, novos, !comReescritos, _ckRenomes[oid]);
   const raw = userProfile.documentosRaw || {};
   // 1) marcações seguem o item
   const antes = docChecks[oid] || {}, depois = {};
@@ -8786,6 +8825,7 @@ async function sincronizarChecklist(){
     const noServidor = new Set();
     _listaBase = {};
     (data || []).forEach(r=>{ noServidor.add(r.edital_id); if(_ckPend.has(r.edital_id)) return; docChecks[r.edital_id] = r.marcados || {}; if(Array.isArray(r.lista_base) && r.lista_base.length) _listaBase[r.edital_id] = r.lista_base; });
+    await ckCarregarRenomes();
     ckAplicarVersoes();   // a conta vale mais que a cópia do aparelho
     // o que só existe neste aparelho (marcado antes desta função existir) sobe para a conta
     const subir = Object.keys(docChecks).filter(k=>!noServidor.has(Number(k)) && Object.values(docChecks[k] || {}).some(Boolean))
@@ -12669,6 +12709,10 @@ async function saveAdminForm(){
     // .select() depois do update é essencial: sem ele, uma gravação bloqueada por
     // permissão (RLS) no Supabase não gera "error" nenhum — só devolve 0 linhas
     // alteradas, e sem checar isso o site mostraria "sucesso" mesmo sem salvar nada.
+    if(Array.isArray(payloadSupabase.documentos)){
+      const antes = await _sb.from('editais').select('documentos').eq('id', idReal).single();
+      if(antes.data) await ckRegistrarAjustes(900000 + Number(idReal), antes.data.documentos || [], payloadSupabase.documentos);
+    }
     const { data: linhasAtualizadas, error } = await _sb.from('editais').update(payloadSupabase).eq('id', idReal).select('id');
     if(error){
       toast('Atenção: salvou só neste navegador — erro ao gravar no banco (' + error.message + ')');
