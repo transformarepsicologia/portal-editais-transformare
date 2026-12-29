@@ -1,0 +1,2 @@
+-- Modelos de documentos em Word para o checklist (Plano Pró). Já aplicado no Supabase como migration "modelos_documentos".
+-- Tabela public.modelos_documentos (RLS: Pró e ADM leem; só ADM grava) + bucket privado "modelos-documentos" (.docx, 5 MB).
