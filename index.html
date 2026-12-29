@@ -3298,6 +3298,8 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
     <button class="modal-close" onclick="closeModal('modelo-modal')">×</button>
     <h3 style="margin-bottom:4px;" id="modelo-titulo">Modelo</h3>
     <p id="modelo-sub" style="font-size:13px; color:var(--ink-muted); margin-bottom:10px;"></p>
+    <details id="modelo-previa-box" open style="margin:0 0 10px;"><summary style="cursor:pointer; font-size:13px; font-weight:700;">Ver o documento</summary>
+      <div id="modelo-previa" style="max-height:220px; overflow-y:auto; font-size:12.5px; line-height:1.5; white-space:pre-wrap; background:var(--bg-elevated); border:1px solid var(--border); border-radius:10px; padding:10px 12px; margin-top:6px;"></div></details>
     <div id="modelo-campos"></div>
     <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
       <button type="button" class="btn-primary" id="modelo-btn-preenchido" onclick="modeloBaixar(true)">Baixar preenchido</button>
@@ -8004,7 +8006,7 @@ function admChecklistPanelHTML(o){
       <div style="font-size:14px; line-height:1.4;"><span style="color:var(--ink-dim); font-size:12px;">${i + 1}.</span> ${esc(d)}</div>
       <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:6px; align-items:center;">
         ${bt('Editar o texto deste item (vale para todos)', 'editarItemChecklist', '✎ Editar')}${bt('Dividir em dois ou mais itens', 'dividirItemChecklist', '✂ Dividir')}${bt('Cadastrar ou alterar o link deste documento neste edital', 'editarLinkChecklist', '🔗 Link' + (link ? ' ✓' : ''))}${bt('Anexar um modelo em Word (o Plano Pró baixa ou preenche)', 'modeloAdmAnexarItem', '📄 Anexar modelo Word')}
-        ${ms.map(m=>`<span style="font-size:12px; color:var(--teal); border:1px solid var(--border); border-radius:8px; padding:1px 6px;">📄 <a href="#" style="color:var(--teal); text-decoration:underline;" title="Baixar o arquivo Word anexado" onclick="event.preventDefault(); event.stopPropagation(); modeloBaixarOriginal(${m.id})">${esc(m.titulo)}</a> <a href="#" style="color:var(--coral);" title="Remover este modelo" onclick="event.preventDefault(); modeloAdmRemoverItem(${m.id})">×</a></span>`).join('')}
+        ${ms.map(m=>`<span style="font-size:12px; color:var(--teal); border:1px solid var(--border); border-radius:8px; padding:1px 6px;">📄 <a href="#" style="color:var(--teal); text-decoration:underline;" title="Ver o documento e preencher, como o usuário" onclick="event.preventDefault(); event.stopPropagation(); modeloAbrir(${m.id}, ${o.id})">${esc(m.titulo)}</a> · <a href="#" style="color:var(--teal);" title="Baixar o arquivo Word anexado" onclick="event.preventDefault(); event.stopPropagation(); modeloBaixarOriginal(${m.id})">baixar</a> <a href="#" style="color:var(--coral);" title="Remover este modelo" onclick="event.preventDefault(); modeloAdmRemoverItem(${m.id})">×</a></span>`).join('')}
       </div></li>`;
   }).join('');
   return `<div class="panel" id="adm-ck-${o.id}">
@@ -8056,6 +8058,10 @@ function _modeloParagrafos(xml, fn){
     return fn(p, ts, txt);
   });
 }
+function modeloTextoPrevia(xml){
+  const dec = t=>t.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&');
+  return String(xml||'').split('</w:p>').map(p=>dec((p.match(/<w:t(?: [^>]*)?>[^<]*<\/w:t>/g) || []).map(t=>t.replace(/<[^>]+>/g,'')).join(''))).join('\n').replace(/\n{3,}/g,'\n\n').trim();
+}
 function modeloCampos(xmls){
   const out = [];
   xmls.forEach(x=>_modeloParagrafos(x, (p, ts, txt)=>{ (txt.match(/\{\{\s*[A-Za-z0-9_]+\s*\}\}/g) || []).forEach(m=>{ const k = m.replace(/[{}\s]/g,'').toLowerCase(); if(out.indexOf(k) < 0) out.push(k); }); return p; }));
@@ -8096,11 +8102,14 @@ async function modeloAbrir(id, oid){
   document.getElementById('modelo-titulo').textContent = m.titulo;
   document.getElementById('modelo-sub').textContent = 'Carregando o modelo…';
   document.getElementById('modelo-campos').innerHTML = '';
+  document.getElementById('modelo-previa').textContent = '';
   openModal('modelo-modal');
   try{
     const l = await _modeloLer(m);
     _modeloAtual.campos = modeloCampos(Object.values(l.xmls));
     const c = _modeloAtual.campos;
+    const prev = modeloTextoPrevia(l.xmls['word/document.xml']).slice(0, 8000);
+    document.getElementById('modelo-previa').innerHTML = prev ? esc(prev).replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, '<mark style="background:rgba(245,169,62,.25); color:inherit; border-radius:4px; padding:0 3px;">{{$1}}</mark>') : '<span style="color:var(--ink-dim);">Não consegui mostrar o texto. Baixe o arquivo para abrir no Word.</span>';
     document.getElementById('modelo-sub').textContent = c.length ? 'Confira os campos e baixe o documento já preenchido. Se preferir, baixe em branco e edite no Word.' : 'Este modelo não tem campos para preencher. Baixe e edite no Word.';
     document.getElementById('modelo-campos').innerHTML = c.map(k=>`<div class="form-row"><label>${esc(_modeloRotulo(k))}</label><input type="text" data-mod-campo="${esc(k)}" value="${esc(_modeloAtual.auto[k] || '')}"></div>`).join('');
     document.getElementById('modelo-btn-preenchido').style.display = c.length ? '' : 'none';
@@ -11129,7 +11138,7 @@ function removeAfRemuneracao(i){
 function afModelosDoItemHTML(texto){
   if(typeof editingId === 'undefined' || !editingId || editingId < 900000) return '';
   const ms = modelosDoItem(texto, { id: editingId }).filter(m=>m.edital_id != null);
-  return ms.map(m=>` <span style="display:inline-block; font-size:11.5px; color:var(--teal); border:1px solid var(--border); border-radius:8px; padding:1px 6px; margin-top:3px;">📄 <a href="#" style="color:var(--teal); text-decoration:underline;" title="Baixar o arquivo Word anexado" onclick="event.preventDefault(); modeloBaixarOriginal(${m.id})">${esc(m.titulo)}</a> <a href="#" style="color:var(--coral);" title="Remover este modelo" onclick="event.preventDefault(); modeloAdmRemoverItem(${m.id}).then(()=>renderAfDocList())">×</a></span>`).join('');
+  return ms.map(m=>` <span style="display:inline-block; font-size:11.5px; color:var(--teal); border:1px solid var(--border); border-radius:8px; padding:1px 6px; margin-top:3px;">📄 <a href="#" style="color:var(--teal); text-decoration:underline;" title="Ver o documento e preencher, como o usuário" onclick="event.preventDefault(); modeloAbrir(${m.id}, ${editingId})">${esc(m.titulo)}</a> · <a href="#" style="color:var(--teal);" title="Baixar o arquivo Word anexado" onclick="event.preventDefault(); modeloBaixarOriginal(${m.id})">baixar</a> <a href="#" style="color:var(--coral);" title="Remover este modelo" onclick="event.preventDefault(); modeloAdmRemoverItem(${m.id}).then(()=>renderAfDocList())">×</a></span>`).join('');
 }
 function afModeloBtnHTML(i){
   if(typeof editingId === 'undefined' || !editingId || editingId < 900000) return '';
