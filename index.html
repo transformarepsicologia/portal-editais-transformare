@@ -2519,6 +2519,11 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
       </select>
       <span id="avisos-resumo" style="font-size:12.5px; color:var(--ink-muted);"></span>
     </div>
+    <details id="avisos-docs-box" style="margin:0 0 16px;">
+      <summary style="cursor:pointer; font-size:15px; font-weight:700;">Vencimento de documentos <span id="avisos-docs-n" style="font-weight:400; font-size:13px; color:var(--ink-muted);"></span></summary>
+      <p style="font-size:12.5px; color:var(--ink-muted); margin:8px 0;">Cadastros com certidão ou documento vencendo em até 7 dias (ou já vencido). Você vê só o nome, o WhatsApp e o documento. Abra o WhatsApp, envie e o aviso sai da lista.</p>
+      <div id="avisos-docs-lista"><div style="font-size:13px; color:var(--ink-dim);">Abra para carregar.</div></div>
+    </details>
     <div id="avisos-lista"></div>
     <p class="caption" style="margin-top:12px;">Só entram editais publicados depois do cadastro (ou de quando a pessoa religou os avisos), e cada edital vai uma única vez para cada pessoa. Contas de teste também entram. O cálculo não usa a remuneração mínima do cadastro, então a aderência pode diferir um pouco do que a pessoa vê no site. Os alertas valem a partir do momento em que a pessoa entrar no site após esta atualização (a cópia dos critérios vai para o servidor no login). Quem responder PARAR: use o botão "Contato pediu PARAR".</p>
   </div>
@@ -5040,7 +5045,51 @@ async function avisosAtualizarBadge(){
   const n = await avisosGerarFila(true);
   if(!n) await avisosCarregar();
 }
-async function avisosAbrir(){ await avisosGerarFila(true); await avisosCarregar(); }
+async function avisosAbrir(){ await avisosGerarFila(true); await avisosCarregar(); try{ await avisosDocsCarregar(); }catch(e){} }
+let _avDocs = [];
+async function avisosDocsCarregar(){
+  const box = document.getElementById('avisos-docs-lista'); if(!box || !_sb) return;
+  const perfis = await avisosPaginar(()=>_sb.from('usuarios_perfil').select('id,nome,whatsapp,whatsapp_avisos,plano,teste,cnpj,documentos').neq('whatsapp_avisos', false).not('whatsapp', 'is', null).order('id'));
+  const feitos = await avisosPaginar(()=>_sb.from('avisos_documentos_enviados').select('user_id,chave,vencimento').order('user_id'));
+  const jaFoi = new Set(feitos.map(f=>f.user_id + '|' + f.chave + '|' + f.vencimento));
+  _avDocs = [];
+  perfis.forEach(p=>{
+    if(!waValido(p.whatsapp) || !p.cnpj || !(p.plano === 'essencial' || p.teste)) return;
+    const docs = docsVencendoDe(p.documentos).filter(d=>!jaFoi.has(p.id + '|' + d.chave + '|' + d.iso));
+    if(docs.length) _avDocs.push({ p, docs });
+  });
+  _avDocs.sort((a, b)=>a.docs[0].falta - b.docs[0].falta);
+  const n = document.getElementById('avisos-docs-n'); if(n) n.textContent = _avDocs.length ? '· ' + _avDocs.length + ' para avisar' : '';
+  avisosDocsRender();
+}
+function avisosDocsMsg(p, docs){
+  const primeiro = String(p.nome || '').trim().split(/\s+/)[0];
+  const linha = d=>{ const dt = new Date(d.iso + 'T12:00:00').toLocaleDateString('pt-BR'); return '• ' + d.nome + ' — ' + (d.falta < 0 ? 'venceu em ' + dt : (d.falta === 0 ? 'vence hoje (' + dt + ')' : 'vence em ' + dt + ' (' + d.falta + (d.falta === 1 ? ' dia' : ' dias') + ')')); };
+  return 'Olá' + (primeiro ? ', ' + primeiro : '') + '! Aqui é a equipe do Radar Transformare.\n\nPassando para avisar que ' + (docs.length === 1 ? 'este documento do seu cadastro está' : 'estes documentos do seu cadastro estão') + ' para vencer:\n' + docs.map(linha).join('\n') + '\n\nPara o seu credenciamento não travar, vale emitir de novo e atualizar a data em Minha conta > Minhas Certidões.\n\nSe não quiser mais receber avisos, é só responder PARAR.';
+}
+function avisosDocsRender(){
+  const box = document.getElementById('avisos-docs-lista'); if(!box) return;
+  if(!_avDocs.length){ box.innerHTML = '<div class="empty-state">Nenhum documento vencendo nos próximos 7 dias.</div>'; return; }
+  box.innerHTML = _avDocs.map((x, i)=>`<div style="background:var(--bg-elevated); border:1px solid var(--border); border-radius:12px; padding:12px 14px; margin:0 0 10px;">
+    <div style="display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap;"><strong>${esc(x.p.nome || 'Cadastro')}${x.p.teste ? ' <span style="font-size:11px; color:var(--amber);">teste</span>' : ''}</strong><span style="font-size:12px; color:var(--ink-muted);">${esc(waFormatar(waNormalizar(x.p.whatsapp)))}</span></div>
+    <div style="font-size:12.5px; color:var(--ink-muted); margin:4px 0;">${x.docs.map(d=>esc(d.nome) + ' (' + (d.falta < 0 ? 'vencido' : d.falta === 0 ? 'hoje' : d.falta + ' d') + ')').join(' · ')}</div>
+    <textarea id="avdoc-msg-${i}" rows="8" style="width:100%; font-size:13px; line-height:1.4;">${esc(avisosDocsMsg(x.p, x.docs))}</textarea>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:8px;"><button class="btn-primary" onclick="avisosDocsEnviar(${i}, 'enviado')">Enviar no WhatsApp</button><button class="btn-ghost" onclick="avisosDocsEnviar(${i}, 'ignorado')">Ignorar</button></div>
+  </div>`).join('');
+}
+async function avisosDocsEnviar(i, acao){
+  const x = _avDocs[i]; if(!x) return;
+  if(acao === 'enviado'){
+    const ta = document.getElementById('avdoc-msg-' + i);
+    const msg = (ta && ta.value.trim()) || avisosDocsMsg(x.p, x.docs);
+    window.open('https://wa.me/' + waNormalizar(x.p.whatsapp) + '?text=' + encodeURIComponent(msg), '_blank');
+  }
+  const { error } = await _sb.from('avisos_documentos_enviados').upsert(x.docs.map(d=>({ user_id: x.p.id, chave: d.chave, vencimento: d.iso, acao })), { onConflict: 'user_id,chave,vencimento' });
+  if(error){ toast('Não consegui registrar o aviso: ' + error.message); return; }
+  _avDocs.splice(i, 1);
+  const n = document.getElementById('avisos-docs-n'); if(n) n.textContent = _avDocs.length ? '· ' + _avDocs.length + ' para avisar' : '';
+  avisosDocsRender();
+}
 function avisosFiltrar(v){ _avisos.filtro = v; avisosRender(); }
 function avisosFiltrarTipo(v){ _avisos.tipo = v; avisosRender(); }
 function avisosRender(){
@@ -9475,15 +9524,34 @@ function opEditaisNovos(){
   });
   return out.sort((a,b)=>(b.pct||0) - (a.pct||0));
 }
+/* Documentos e certidões que vencem em até 7 dias (ou já venceram): aparecem nos avisos até a data ser atualizada */
+const DOC_AVISO_DIAS = 7;
+function docsVencendoDe(raw, rotuloPadrao){
+  raw = raw || {};
+  const venc = raw.certidoesVenc || {}, sem = raw.certidoesSemVal || {}, extras = raw.docsExtras || {}, nomes = raw.certidoesNomes || {};
+  const chaves = [...CERT_COM_DATA, ...Object.keys(venc).filter(k=>String(k).indexOf('x_') === 0)];
+  return [...new Set(chaves)].filter(k=>venc[k] && !sem[k]).map(k=>{
+    const falta = Math.round((new Date(venc[k] + 'T12:00:00') - new Date()) / 86400000);
+    return { chave:k, iso:venc[k], falta, nome: nomes[k] || CERT_ROTULOS[k] || (extras[k] || {}).rotulo || 'Documento' };
+  }).filter(x=>x.falta <= DOC_AVISO_DIAS).sort((a, b)=>a.falta - b.falta);
+}
+function opDocsVencendo(){
+  if(!userProfile || !ehPro() || !userProfile.cnpj) return [];
+  try{ return docsVencendoDe(userProfile.documentosRaw).map(x=>({ tipo:'doc', d:x })); }catch(e){ return []; }
+}
 function opFeedItens(){
   const nov = _opNov.filter(n=>!n.lida).map(n=>({ tipo:'nov', n }));
-  return nov.concat(opEditaisNovos());
+  return opDocsVencendo().concat(nov, opEditaisNovos());
 }
 const OP_ORIGEM = { favorito:'Favorito', andamento:'Em andamento', interesse:'Acompanhando' };
 function opFeedRender(){
   const box = document.getElementById('op-feed'); if(!box) return;
   const itens = opFeedItens();
   const linha = x=>{
+    if(x.tipo === 'doc'){
+      const f = x.d.falta, quando = f < 0 ? 'venceu há ' + (-f) + (f === -1 ? ' dia' : ' dias') : (f === 0 ? 'vence hoje' : 'vence em ' + f + (f === 1 ? ' dia' : ' dias'));
+      return `<div class="panel" style="margin-bottom:8px; cursor:pointer; border-left:4px solid ${f < 0 ? 'var(--coral)' : 'var(--amber)'};" onclick="abrirCertidoes()"><div class="caption" style="margin:0 0 2px; color:${f < 0 ? 'var(--coral)' : 'var(--amber)'}; font-weight:700;">⚠ Documento ${f < 0 ? 'vencido' : 'vencendo'}</div><div style="font-weight:700; font-size:14px;">${esc(x.d.nome)}</div><div style="font-size:13px; color:var(--ink-muted); margin-top:2px;">${quando} (${new Date(x.d.iso + 'T12:00:00').toLocaleDateString('pt-BR')}). Toque para ver em Minhas Certidões e atualizar a data.</div></div>`;
+    }
     if(x.tipo === 'nov'){
       const o = oportunidades.find(z=>z.id === 900000 + x.n.edital_id);
       const nome = o ? `${esc(o.orgao || '')}${o.cidade ? ' — ' + esc(o.cidade) + '/' + esc(o.uf || '') : ''}` : 'Edital';
@@ -9503,7 +9571,7 @@ async function opAbrirAviso(idNov, idEdital){
 }
 async function opMarcarTodosLidos(){
   _opNov.forEach(n=>n.lida = true);
-  opEditaisNovos().forEach(x=>sinoVistos.add(x.o.id));
+  opEditaisNovos().forEach(x=>sinoVistos.add(x.o.id));   // os avisos de documentos saem quando a data é atualizada
   salvarSinoVistos();
   try{ await _sb.from('favoritos_novidades').update({ lida:true }).eq('lida', false); }catch(e){}
   opFeedRender(); opTabsRender(); try{ renderBell(); }catch(e){}
