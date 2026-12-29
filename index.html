@@ -7019,7 +7019,8 @@ function applyFilters(){
 
   // Ordem padrão: divulgação oficial mais recente primeiro.
   if(!sort) filtradas = [...filtradas].sort((a,b)=>tsPublicacao(b)-tsPublicacao(a));
-  if(sort === 'prazo') filtradas = [...filtradas].sort(cmpPrazo);
+  // "Prazo mais próximo" não mostra encerrados (a não ser que a pessoa filtre por essa situação).
+  if(sort === 'prazo') filtradas = filtradas.filter(o=>sit.includes('Encerrado') || situacaoExibida(o) !== 'Encerrado').sort(cmpPrazo);
   else if(sort === 'indice') filtradas = [...filtradas].sort((a,b)=>b.indice-a.indice);
   else if(sort === 'adicionados') filtradas = [...filtradas].sort((a,b)=>String(b.criadoEmISO||'').localeCompare(String(a.criadoEmISO||'')));
   else if(sort === 'recentes') filtradas = [...filtradas].sort((a,b)=>tsPublicacao(b)-tsPublicacao(a));
