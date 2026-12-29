@@ -4998,7 +4998,7 @@ async function avisosGerarFila(silencioso){
     const criado = new Map(eds.map(x=>[x.id, x.criado_em]));
     const itens = eds.length ? await avisosPaginar(()=>_sb.from('fila_whatsapp_editais').select('user_id,edital_id').in('edital_id', eds.map(x=>x.id)).order('edital_id').order('user_id')) : [];
     const jaTem = new Set(itens.map(x=>x.user_id + ':' + x.edital_id));
-    const visCli = o => (!o.problemaDescricao || soPendenciaDeAuditoria(o)) && !prazoCurtoDemais(o);
+    const visCli = o => (!o.problemaDescricao || soPendenciaDeAuditoria(o)) && !prazoCurtoDemais(o) && !foraDeCirculacao(o);
     const abertos = oportunidades.filter(o=>o.origemSupabase && situacaoExibida(o) !== 'Encerrado' && situacaoExibida(o) !== 'Excluído do PNCP' && visCli(o));
     for(const p of perfis){
       const u = perfilDeLinha(p);
@@ -19348,7 +19348,7 @@ function usrCadastroHTML(r){
   const faltam = campos.filter(c=>!c[1]).map(c=>c[0]);
   const pct = Math.round((campos.length - faltam.length) / campos.length * 100);
   // editais aderentes: mesmas regras do que o cliente enxerga (sem o critério de remuneração, que fica oculto ao ADM)
-  const visCli = o => (!o.problemaDescricao || soPendenciaDeAuditoria(o)) && !prazoCurtoDemais(o);
+  const visCli = o => (!o.problemaDescricao || soPendenciaDeAuditoria(o)) && !prazoCurtoDemais(o) && !foraDeCirculacao(o);
   let todos = [];
   if((u.profs||[]).length){
     todos = oportunidades.filter(o=>!o.ehPregao && situacaoExibida(o) !== 'Encerrado' && visCli(o))
