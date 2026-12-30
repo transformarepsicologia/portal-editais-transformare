@@ -9980,6 +9980,7 @@ const OP_ORIGEM = { favorito:'Favorito', andamento:'Em andamento', interesse:'Ac
 function opFeedRender(boxId, soEditais){
   const box = document.getElementById(boxId || 'op-feed'); if(!box) return;
   const itens = soEditais ? opFeedItens().filter(x=>x.tipo !== 'doc') : opFeedItens();
+  if(soEditais && !itens.length){ box.innerHTML = ''; return; }
   const linha = x=>{
     if(x.tipo === 'doc'){
       const f = x.d.falta, quando = f < 0 ? 'venceu há ' + (-f) + (f === -1 ? ' dia' : ' dias') : (f === 0 ? 'vence hoje' : 'vence em ' + f + (f === 1 ? ' dia' : ' dias'));
@@ -10233,7 +10234,7 @@ function andPainelHTML(itens){
   }).join('') || '<div style="font-size:12.5px; color:var(--ink-dim);">As próximas mudanças de etapa aparecem aqui.</div>';
   const bloco = (t, c) => `<div class="panel" style="margin-bottom:10px;"><div style="font-size:12.5px; font-weight:700; color:var(--gold,#c9a64a); margin-bottom:4px;">${t}</div>${c}</div>`;
   return `<div style="margin-bottom:6px;">
-    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">${kpi('Novos', oc.alertas, oc.alertas ? 'var(--amber)' : '', "nav('alertas')")}${kpi('Editais aderentes (70%+)', (()=>{ try{ if(!_contaAd.length) _contaAd = aderentesCalc(); return _contaAd.filter(x=>x.ad.pct >= 70).length; }catch(e){ return '—'; } })(), 'var(--gold,#c9a64a)')}</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">${(()=>{ let nn = 0; try{ nn = opFeedItens().filter(x=>x.tipo !== 'doc').length; }catch(e){} return kpi('Novos', nn, nn ? 'var(--amber)' : '', "nav('alertas')"); })()}${kpi('Editais aderentes (70%+)', (()=>{ try{ if(!_contaAd.length) _contaAd = aderentesCalc(); return _contaAd.filter(x=>x.ad.pct >= 70).length; }catch(e){ return '—'; } })(), 'var(--gold,#c9a64a)')}</div>
     <div id="conta-op-resumo">${(()=>{ try{ return opResumoInner(); }catch(e){ return ''; } })()}</div>
     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">${kpi('Inscritos', (cont.insc || 0) + (cont.aguarda || 0))}${kpi('Docs prontos (média)', media + '%')}${kpi('Atenção (prazos)', atencao, atencao ? 'var(--amber)' : '')}</div>
     ${bloco('Funil por etapa', '<div style="display:flex; flex-direction:column; gap:6px;">' + funil + '</div>')}
