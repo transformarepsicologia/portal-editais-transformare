@@ -2727,6 +2727,9 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
   </div>
 
   <div class="admin-tabpanel" id="admin-tab-config">
+  <div class="section-title" style="font-size:17px; margin-top:8px;">Prefeituras com API</div>
+  <p class="section-sub">Prefeituras em que a busca do Claude encontrou API de licitações. Mostra se cada uma está respondendo. A conferência roda todo dia de manhã; você também pode conferir agora.</p>
+  <div class="panel" id="pref-api-box" style="margin-bottom:18px;"><span style="font-size:13px; color:var(--ink-dim);">Carregando…</span></div>
   <div class="section-title" style="font-size:17px; margin-top:8px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; user-select:none;" onclick="toggleCadastrosAuxiliares()">
     <span>Cadastros auxiliares</span>
     <span id="cadastros-auxiliares-arrow" style="transition:transform .2s; display:inline-block;">▾</span>
@@ -16185,6 +16188,43 @@ async function l2Desfazer(pid){
   await _sb.from('prospectos_whatsapp').update(campos).eq('id', pid);
   Object.assign(p, campos); l2Render();
 }
+
+/* ===== Prefeituras com API (ADM): lista e saúde de cada uma ===== */
+let _prefApi = [];
+function _prefApiQuando(iso){ if(!iso) return '—'; const d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' }); }
+async function prefApiCarregar(){
+  const box = document.getElementById('pref-api-box'); if(!box || !_sb) return;
+  const { data, error } = await _sb.from('prefeituras_api').select('*').order('municipio', { ascending:true }).limit(500);
+  if(error){ box.innerHTML = '<span style="font-size:13px; color:var(--coral);">Não consegui carregar: ' + esc(error.message) + '</span>'; return; }
+  _prefApi = data || []; prefApiRender();
+}
+function prefApiRender(){
+  const box = document.getElementById('pref-api-box'); if(!box) return;
+  const ok = _prefApi.filter(x=>x.status === 'ok').length, inst = _prefApi.filter(x=>x.status === 'instavel').length, fora = _prefApi.filter(x=>x.status === 'fora').length, nv = _prefApi.filter(x=>x.status === 'nao_verificada').length;
+  const info = { ok:['🟢','Funcionando','var(--teal)'], instavel:['🟡','Falhou 1 vez','var(--amber)'], fora:['🔴','Fora do ar','var(--coral)'], nao_verificada:['⚪','Ainda não conferida','var(--ink-dim)'] };
+  const linhas = _prefApi.map(p=>{
+    const i = info[p.status] || info.nao_verificada;
+    return `<div class="linha" style="align-items:flex-start;"><span><strong>${esc(p.municipio)}</strong> (${esc(p.uf)})<br><span style="font-size:12px; color:var(--ink-dim);">${p.sistema === 'eldorado' ? 'Padrão Eldorado' : 'Padrão São Jerônimo'} · conferida em ${_prefApiQuando(p.verificado_em)}${p.detalhe ? ' · ' + esc(p.detalhe) : ''}</span></span><span style="white-space:nowrap; color:${i[2]}; font-weight:700; font-size:12.5px;">${i[0]} ${i[1]}</span></div>`;
+  }).join('');
+  box.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
+      <div style="font-size:13px;"><strong>${_prefApi.length}</strong> prefeituras · <span style="color:var(--teal);">${ok} funcionando</span>${inst ? ' · <span style="color:var(--amber);">' + inst + ' com 1 falha</span>' : ''}${fora ? ' · <span style="color:var(--coral);">' + fora + ' fora do ar</span>' : ''}${nv ? ' · ' + nv + ' sem conferir' : ''}</div>
+      <button type="button" class="btn-ghost" id="pref-api-btn" style="font-size:12.5px; padding:5px 12px;" onclick="prefApiConferirAgora()">↻ Conferir agora</button></div>
+    <div class="hoje-lista">${linhas || '<span style="font-size:13px; color:var(--ink-dim);">Nenhuma prefeitura cadastrada.</span>'}</div>`;
+}
+async function prefApiConferirAgora(){
+  const btn = document.getElementById('pref-api-btn'); if(btn){ btn.disabled = true; btn.textContent = 'Conferindo… pode levar alguns minutos'; }
+  try{
+    const a = await _sb.rpc('prefeituras_api_disparar'); if(a.error) throw a.error;
+    for(let i = 0; i < 15; i++){
+      await new Promise(r=>setTimeout(r, 20000));
+      const b = await _sb.rpc('prefeituras_api_coletar'); if(b.error) throw b.error;
+      const { data } = await _sb.from('prefeituras_api').select('req_id').not('req_id', 'is', null).limit(1);
+      if(!data || !data.length) break;
+    }
+    toast('Conferência feita');
+  }catch(e){ toast('Não consegui conferir: ' + (e.message || e)); }
+  await prefApiCarregar();
+}
 function adminTab(nome){
   adminTabAtual = nome;
   if(nome==='leads2') l2Abrir();
@@ -16198,6 +16238,7 @@ function adminTab(nome){
   if(nome==='convenios') convAdmCarregar();
   if(nome==='editais') leituraErroCarregar();
   if(nome==='dashboard') dashCarregar();
+  if(nome==='config') prefApiCarregar();
   if(nome==='triagem' && typeof carregarAnalisesProntas === 'function') carregarAnalisesProntas();
   document.querySelectorAll('#admin-tabs .admin-tab').forEach(b=>b.classList.toggle('active', b.dataset.tab === nome));
   document.querySelectorAll('.admin-tabpanel').forEach(p=>p.classList.toggle('active', p.id === 'admin-tab-'+nome));
