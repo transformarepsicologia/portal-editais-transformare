@@ -9909,7 +9909,7 @@ function opTabsRender(ativa){
   const hosts = document.querySelectorAll('[data-op-tabs]'); if(!hosts.length) return;
   if(!layoutOp() || !userProfile){ hosts.forEach(h=>h.innerHTML = ''); return; }
   const c = opContagens();
-  const abas = (painelTeste() ? [['painel','📊 Dashboard']] : []).concat([['alertas','🔔 Alertas'], ['aderentes','Aderentes'], ['favoritos','Favoritos'], ['andamento','Em andamento']]);
+  const abas = (painelTeste() ? [['painel','📊 Dashboard']] : []).concat([['aderentes','Aderentes'], ['favoritos','Favoritos'], ['andamento','Em andamento']]);
   const html = abas.map(([v, t])=>{
     const on = v === _opAtiva, n = c[v];
     const alerta = v === 'alertas' && n > 0;
