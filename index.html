@@ -2255,7 +2255,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
     <p class="section-sub" style="margin-bottom:0;">Prazo suspeito (ano 2040 ou depois), prazo vencido ainda listado, sem prazo e sem situação.</p>
     <div class="panel" id="hoje-problemas" style="margin-top:8px;"></div>
     <div class="section-title" style="font-size:15px; margin-top:22px;">Atualizações detectadas no PNCP</div>
-    <p class="section-sub" style="margin-bottom:0;">Editais já publicados cujo prazo, abertura ou situação mudou no PNCP. Nada é alterado sozinho — confira e edite se for o caso.</p>
+    <p class="section-sub" style="margin-bottom:0;">Editais já publicados cujo prazo, abertura ou situação mudou no PNCP. O catálogo é atualizado sozinho; esta lista é só para você acompanhar.</p>
     <div class="panel" id="hoje-atualizacoes" style="margin-top:8px;"></div>
     <div class="section-title" style="font-size:15px; margin-top:22px;">Encerrando em 15 dias</div>
     <div class="panel" id="hoje-encerrando" style="margin-top:8px;"></div>
@@ -16386,7 +16386,7 @@ function renderHoje(){
   const atualizados = oportunidades.filter(o=>o.atualizacaoPncp);
   const elAt = document.getElementById('hoje-atualizacoes');
   if(elAt) elAt.innerHTML = atualizados.length
-    ? '<div class="hoje-lista">' + atualizados.map(o=>`<div class="linha"><span>${esc(o.edital)} — ${esc(o.orgao||'')} (${esc(o.uf||'')})<br><span style="color:var(--amber); font-size:12.5px;">↻ ${esc(o.atualizacaoPncp)}${o.atualizacaoPncpEm ? ' · detectado em ' + esc(o.atualizacaoPncpEm) : ''}</span></span><span style="display:flex; gap:6px;"><button class="btn-ghost" style="font-size:12px; padding:3px 10px;" onclick="openAdminForm(${o.id})">Editar</button><button class="btn-ghost" style="font-size:12px; padding:3px 10px; color:var(--teal); border-color:var(--teal);" onclick="marcarAtualizacaoVista(${o.id})">Visto</button></span></div>`).join('') + '</div>'
+    ? '<div class="hoje-lista">' + atualizados.map(o=>`<div class="linha"><span>${esc(o.edital)} — ${esc(o.orgao||'')} (${esc(o.uf||'')})<br><span style="color:var(--amber); font-size:12.5px;">↻ ${esc(o.atualizacaoPncp)}${o.atualizacaoPncpEm ? ' · detectado em ' + esc(o.atualizacaoPncpEm) : ''}</span></span><span style="display:flex; gap:6px;"><button class="btn-ghost" style="font-size:12px; padding:3px 10px; color:var(--teal); border-color:var(--teal);" onclick="marcarAtualizacaoVista(${o.id})">Visto</button></span></div>`).join('') + '</div>'
     : '<span style="font-size:13px; color:var(--ink-dim);">Nenhuma atualização pendente.</span>';
   document.getElementById('hoje-encerrando').innerHTML = encerrando.length
     ? '<div class="hoje-lista">' + encerrando.map(o=>`<div class="linha"><span>${esc(o.edital)} — ${esc(o.orgao)} (${esc(o.uf)})</span><span style="display:flex; gap:8px; align-items:center;"><span style="color:var(--amber);">${esc(o.prazo)}</span><button class="btn-ghost" style="font-size:12px; padding:3px 10px;" onclick="openDetalhe(${o.id})">Ver</button></span></div>`).join('') + '</div>'
