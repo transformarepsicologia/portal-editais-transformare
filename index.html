@@ -7319,7 +7319,7 @@ function openDetalhe(id){
   currentDetailId = id;
   const o = oportunidades.find(x=>x.id===id);
   if(!o || !visivelAoCliente(o)){ toast('Este edital não está disponível no momento.'); nav('editais'); return; }
-  if(o.ehConvenio){ if(o.travado){ solicitarPlanoEssencial(); return; } openDetalheConvenio(o); return; }
+  if(o.ehConvenio){ openDetalheConvenio(o); return; }
   if(!window._reabrindo) registrarEvento('abrir', o);
   marcarVistoSino(id);
   const isFav = favoritos.has(id);
@@ -17903,12 +17903,12 @@ function convCasaUF(o, sel){
 // Quem tem acesso é decidido pelo banco: a lista só devolve convênios para o ADM e para quem a regra liberar.
 async function anexarConvenios(){
   let novos = [];
-  if(_sb && (userProfile || adminAuthed)){
+  if(_sb){
     try{
       const { data, error } = await _sb.from('convenios').select('*').eq('publicado', true).neq('situacao','mapeada').order('atualizado_em', {ascending:false}).limit(1000);
       if(!error) novos = (data||[]).map(convMapear);
       // Sem acesso (plano gratuito): mostra só a vitrine, com o cadeado do Plano Pro no lugar dos detalhes.
-      if(!error && !novos.length && !adminAuthed && userProfile){
+      if(!error && !novos.length && !adminAuthed){
         const pv = await _sb.rpc('convenios_previa');
         if(!pv.error) novos = (pv.data||[]).map(r=>({ ...convMapear(r), travado:true }));
       }
@@ -17951,6 +17951,30 @@ function renderCardConvenio(o){
 function openDetalheConvenio(o){
   currentDetailId = o.id;
   const el = document.getElementById('detalhe-content');
+  if(o.travado){
+    const linhaT = (rot, v) => v ? `<div style="margin:0 0 12px;"><div class="conv-rot">${rot}</div><div style="font-size:14.5px;">${v}</div></div>` : '';
+    el.innerHTML = `
+      <div style="max-width:780px; margin:0 auto;">
+        <div class="detail-head">
+          <div><span class="conv-pill cat-${esc(o.categoria||'')}">${esc(o.tipo||'Convênio')}</span></div>
+          <h3 style="margin:6px 0 4px;">${esc(o.orgao)}</h3>
+          <div class="op-meta">${esc(o.edital)}</div>
+          <div class="op-tags" style="margin-top:12px;"><span class="badge ${badgeClass(o.situacao)}">${esc(o.situacao)}</span></div>
+        </div>
+        <div class="panel">
+          ${linhaT('Profissões', esc((o.profissoes||[]).join(', ')))}
+          ${linhaT('Local de atendimento (cidades e estados)', esc(convLocalTxt(o)))}
+        </div>
+        <div class="panel" style="text-align:center;">
+          <div style="font-size:30px;">🔒</div>
+          <h3 style="margin:6px 0;">Conteúdo exclusivo para assinantes do Plano Pro</h3>
+          <p style="font-size:14px; color:var(--ink-dim); margin:0 0 14px;">Prazo, valores, requisitos, documentos e como se inscrever ficam liberados no Plano Transformare Pro.</p>
+          <button type="button" class="btn-primary" style="width:auto;" onclick="solicitarPlanoEssencial()">Conhecer o Plano Pro</button>
+        </div>
+      </div>`;
+    nav('detalhe');
+    return;
+  }
   const linha = (rot, v) => `<div style="margin:0 0 12px;"><div class="conv-rot">${rot}</div><div style="font-size:14.5px;">${v || 'Não informado'}</div></div>`;
   const docs = (o.documentos||[]).length ? `<ul style="margin:6px 0 0; padding-left:20px;">${o.documentos.map(d=>`<li style="margin:3px 0;">${esc(d)}</li>`).join('')}</ul>` : '';
   const ajudaTipo = 'Quero ajuda para realizar a inscrição';
