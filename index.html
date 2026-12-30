@@ -9800,7 +9800,7 @@ function renderAlertas(){
   renderAvisoPlanoRadar();
   pushRender(); pushCarregar(); waAvisoCarregar(); try{ consultorCardCarregar(); }catch(e){}
   const _blk = document.getElementById('alert-lista-bloco'), _feed = document.getElementById('op-feed');
-  if(layoutOp()){ if(_blk) _blk.style.display = 'none'; if(_feed) _feed.style.display = ''; opFeedRender(); return; }
+  if(layoutOp()){ if(_blk) _blk.style.display = 'none'; if(_feed) _feed.style.display = ''; opFeedRender(); opDocsMarcarLidos(); try{ const at = document.getElementById('atalho-alertas-txt'); if(at) at.innerHTML = alertasAtalhoTexto(); }catch(e){} return; }
   if(_blk) _blk.style.display = ''; if(_feed) _feed.style.display = 'none';
   const list = document.getElementById('alert-list');
   const countEl = document.getElementById('alert-count');
@@ -9857,7 +9857,7 @@ function aderentesViewRender(){
 }
 function opContagens(){
   const c = { alertas:0, aderentes:0, favoritos:0, andamento:0 };
-  try{ const f = opFeedItens(); c.alertas = f.length; c.editaisNovos = f.filter(x=>x.tipo !== 'doc').length; }catch(e){}
+  try{ const f = opFeedItens(true); c.alertas = f.length; c.editaisNovos = f.filter(x=>x.tipo !== 'doc').length; }catch(e){}
   try{
     if(!_contaAd.length) _contaAd = aderentesCalc();
     const pro = ehPro();
@@ -9979,9 +9979,20 @@ function opDocsVencendo(){
   if(!userProfile || !ehPro() || !userProfile.cnpj) return [];
   try{ return docsVencendoDe(userProfile.documentosRaw).map(x=>({ tipo:'doc', d:x })); }catch(e){ return []; }
 }
-function opFeedItens(){
+// Aviso de documento a vencer: fica na lista enquanto o prazo estiver perto, mas conta como "lido" depois que a pessoa abre Meus Alertas.
+function opDocChave(d){ return (userProfile ? userProfile.id : '') + '|' + d.chave + '|' + d.iso + '|' + (d.falta < 0 ? 'v' : 'a'); }
+function opDocsLidos(){ try{ return new Set(JSON.parse(localStorage.getItem('opDocsLidos') || '[]')); }catch(e){ return new Set(); } }
+function opDocsMarcarLidos(){
+  try{
+    const lidos = opDocsLidos(); opDocsVencendo().forEach(x=>lidos.add(opDocChave(x.d)));
+    localStorage.setItem('opDocsLidos', JSON.stringify([...lidos].slice(-200)));
+  }catch(e){}
+}
+function opFeedItens(soNaoLidos){
   const nov = _opNov.filter(n=>!n.lida).map(n=>({ tipo:'nov', n }));
-  return opDocsVencendo().concat(nov, opEditaisNovos());
+  let docs = opDocsVencendo();
+  if(soNaoLidos){ const lidos = opDocsLidos(); docs = docs.filter(x=>!lidos.has(opDocChave(x.d))); }
+  return docs.concat(nov, opEditaisNovos());
 }
 const OP_ORIGEM = { favorito:'Favorito', andamento:'Em andamento', interesse:'Acompanhando' };
 function opFeedRender(boxId, soEditais){
@@ -10391,7 +10402,7 @@ function marcarTodosVistosSino(ev){
   renderBell();
 }
 function alertasAtalhoTexto(){
-  try{ if(layoutOp() && userProfile){ const t = opFeedItens().length; return t > 0 ? '<span style="color:var(--amber); font-weight:700;">● ' + t + (t === 1 ? ' aviso não lido' : ' avisos não lidos') + '</span>' : 'Nenhum aviso novo por enquanto'; } }catch(e){}
+  try{ if(layoutOp() && userProfile){ const t = opFeedItens(true).length; return t > 0 ? '<span style="color:var(--amber); font-weight:700;">● ' + t + (t === 1 ? ' aviso não lido' : ' avisos não lidos') + '</span>' : 'Nenhum aviso novo por enquanto'; } }catch(e){}
   if(alertaSemCriterio()) return 'Seus critérios de aviso';
   const n = matchedAlertItems().filter(o=>!sinoVistos.has(o.id)).length;
   return n > 0 ? '<span style="color:var(--amber); font-weight:700;">● ' + n + (n === 1 ? ' edital novo para ver' : ' editais novos para ver') + '</span>' : 'Nenhum edital novo por enquanto';
