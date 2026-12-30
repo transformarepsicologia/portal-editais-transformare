@@ -1602,6 +1602,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
       <button data-view="login" class="nav-cta" id="nav-minha-conta">Minha conta</button>
     </nav>
     <div class="nav-icones">
+    <button class="theme-btn" id="hdr-sino" onclick="nav('alertas')" aria-label="Você tem avisos não lidos" title="Meus alertas" style="display:none; position:relative; margin-left:0;">🔔<span class="bell-badge" id="hdr-sino-n">0</span></button>
     <button class="theme-btn" id="theme-btn" onclick="alternarTema()" aria-label="Alternar entre tema escuro e claro" title="Tema claro / escuro">☀️</button>
     </div>
     <button type="button" class="mobile-toggle" id="menu-toggle" aria-label="Abrir menu" aria-expanded="false" aria-controls="mainNav">
@@ -9800,7 +9801,7 @@ function renderAlertas(){
   renderAvisoPlanoRadar();
   pushRender(); pushCarregar(); waAvisoCarregar(); try{ consultorCardCarregar(); }catch(e){}
   const _blk = document.getElementById('alert-lista-bloco'), _feed = document.getElementById('op-feed');
-  if(layoutOp()){ if(_blk) _blk.style.display = 'none'; if(_feed) _feed.style.display = ''; opFeedRender(); opDocsMarcarLidos(); try{ const at = document.getElementById('atalho-alertas-txt'); if(at) at.innerHTML = alertasAtalhoTexto(); }catch(e){} return; }
+  if(layoutOp()){ if(_blk) _blk.style.display = 'none'; if(_feed) _feed.style.display = ''; opFeedRender(); opDocsMarcarLidos(); try{ const at = document.getElementById('atalho-alertas-txt'); if(at) at.innerHTML = alertasAtalhoTexto(); renderBell(); }catch(e){} return; }
   if(_blk) _blk.style.display = ''; if(_feed) _feed.style.display = 'none';
   const list = document.getElementById('alert-list');
   const countEl = document.getElementById('alert-count');
@@ -10414,6 +10415,11 @@ function renderBell(){
   const items = matchedAlertItems();
   const novos = items.filter(o=>!sinoVistos.has(o.id));
   const atalho = document.getElementById('atalho-alertas-txt'); if(atalho) atalho.innerHTML = alertasAtalhoTexto();
+  try{
+    const hs = document.getElementById('hdr-sino'), hn = document.getElementById('hdr-sino-n');
+    const nSino = !userProfile ? 0 : (layoutOp() ? opFeedItens(true).length : novos.length + resp.length);
+    if(hs && hn){ hs.style.display = nSino > 0 ? 'flex' : 'none'; hn.style.display = 'flex'; hn.textContent = nSino > 99 ? '99+' : nSino; }
+  }catch(e){}
   const badge = document.getElementById('bell-badge');
   const list = document.getElementById('bell-list');
   if(!badge || !list) return;
