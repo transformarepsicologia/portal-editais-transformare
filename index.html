@@ -2734,6 +2734,9 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
   </div>
   <p class="section-sub">Prefeituras em que a busca do Claude encontrou API de licitações. Mostra se cada uma está respondendo. A conferência roda todo dia de manhã; você também pode conferir agora.</p>
   <div class="panel" id="pref-api-box" style="margin-bottom:18px;"><span style="font-size:13px; color:var(--ink-dim);">Carregando…</span></div>
+  <div class="section-title" style="font-size:17px; margin-top:8px;">Outros órgãos</div>
+  <p class="section-sub">Órgãos que não são prefeituras e que o Claude também acompanha na rotina diária de editais.</p>
+  <div class="panel" id="outros-orgaos-box" style="margin-bottom:18px;"><span style="font-size:13px; color:var(--ink-dim);">Carregando…</span></div>
   <div class="section-title" style="font-size:17px; margin-top:8px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; user-select:none;" onclick="toggleCadastrosAuxiliares()">
     <span>Cadastros auxiliares</span>
     <span id="cadastros-auxiliares-arrow" style="transition:transform .2s; display:inline-block;">▾</span>
@@ -16209,6 +16212,15 @@ async function l2Desfazer(pid){
   Object.assign(p, campos); l2Render();
 }
 
+/* ===== Outros órgãos acompanhados (ADM) ===== */
+async function outrosOrgaosCarregar(){
+  const box = document.getElementById('outros-orgaos-box'); if(!box || !_sb) return;
+  const { data, error } = await _sb.from('outros_orgaos').select('*').eq('ativo', true).order('uf').order('nome');
+  if(error){ box.innerHTML = '<span style="font-size:13px; color:var(--coral);">Não consegui carregar: ' + esc(error.message) + '</span>'; return; }
+  const linhas = (data || []).map(o=>`<div class="linha" style="align-items:flex-start;"><span><strong>${esc(o.nome)}</strong> (${esc(o.uf)})${o.observacao ? '<br><span style="font-size:12px; color:var(--ink-dim);">' + esc(o.observacao) + '</span>' : ''}</span><a href="${esc(o.url_editais)}" target="_blank" rel="noopener" style="white-space:nowrap; font-size:12.5px; font-weight:700; color:var(--teal);">Ver editais ↗</a></div>`).join('');
+  box.innerHTML = `<div class="hoje-lista">${linhas || '<span style="font-size:13px; color:var(--ink-dim);">Nenhum órgão cadastrado.</span>'}</div>`;
+}
+
 /* ===== Prefeituras com API (ADM): lista e saúde de cada uma ===== */
 let _prefApi = [], _prefApiAberto = false;
 function prefApiToggle(){
@@ -16264,7 +16276,7 @@ function adminTab(nome){
   if(nome==='convenios') convAdmCarregar();
   if(nome==='editais') leituraErroCarregar();
   if(nome==='dashboard') dashCarregar();
-  if(nome==='config') prefApiCarregar();
+  if(nome==='config'){ prefApiCarregar(); outrosOrgaosCarregar(); }
   if(nome==='triagem' && typeof carregarAnalisesProntas === 'function') carregarAnalisesProntas();
   document.querySelectorAll('#admin-tabs .admin-tab').forEach(b=>b.classList.toggle('active', b.dataset.tab === nome));
   document.querySelectorAll('.admin-tabpanel').forEach(p=>p.classList.toggle('active', p.id === 'admin-tab-'+nome));
