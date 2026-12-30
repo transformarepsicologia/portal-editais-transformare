@@ -9851,7 +9851,7 @@ function aderentesViewRender(){
 }
 function opContagens(){
   const c = { alertas:0, aderentes:0, favoritos:0, andamento:0 };
-  try{ c.alertas = opFeedItens().length; }catch(e){}
+  try{ const f = opFeedItens(); c.alertas = f.length; c.editaisNovos = f.filter(x=>x.tipo !== 'doc').length; }catch(e){}
   try{
     if(!_contaAd.length) _contaAd = aderentesCalc();
     const pro = ehPro();
@@ -9863,7 +9863,8 @@ function opContagens(){
 }
 function opAtalhoTexto(){
   const c = opContagens();
-  return c.alertas > 0 ? '<span style="color:var(--amber); font-weight:700;">● ' + c.alertas + (c.alertas === 1 ? ' edital novo para ver' : ' editais novos para ver') + '</span>' : 'Novos, aderentes, favoritos e em andamento';
+  const n = c.editaisNovos || 0;
+  return n > 0 ? '<span style="color:var(--amber); font-weight:700;">● ' + n + (n === 1 ? ' edital novo para ver' : ' editais novos para ver') + '</span>' : 'Novos, aderentes, favoritos e em andamento';
 }
 /* ---- Resumo das oportunidades (Minha conta) e status em cada item ---- */
 const opNomeEtapa = k => (AND_ETAPAS.find(s=>s.k === k) || {}).n || k;
@@ -10234,7 +10235,7 @@ function andPainelHTML(itens){
   }).join('') || '<div style="font-size:12.5px; color:var(--ink-dim);">As próximas mudanças de etapa aparecem aqui.</div>';
   const bloco = (t, c) => `<div class="panel" style="margin-bottom:10px;"><div style="font-size:12.5px; font-weight:700; color:var(--gold,#c9a64a); margin-bottom:4px;">${t}</div>${c}</div>`;
   return `<div style="margin-bottom:6px;">
-    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">${(()=>{ let nn = 0; try{ nn = opFeedItens().filter(x=>x.tipo !== 'doc').length; }catch(e){} return kpi('Novos', nn, nn ? 'var(--amber)' : '', "nav('alertas')"); })()}${kpi('Editais aderentes (70%+)', (()=>{ try{ if(!_contaAd.length) _contaAd = aderentesCalc(); return _contaAd.filter(x=>x.ad.pct >= 70).length; }catch(e){ return '—'; } })(), 'var(--gold,#c9a64a)')}</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">${(()=>{ let nn = 0; try{ nn = opFeedItens().filter(x=>x.tipo !== 'doc').length; }catch(e){} return kpi('Novos', nn, nn ? 'var(--amber)' : '', nn ? "document.getElementById('painel-avisos').scrollIntoView({behavior:'smooth'})" : ''); })()}${kpi('Editais aderentes (70%+)', (()=>{ try{ if(!_contaAd.length) _contaAd = aderentesCalc(); return _contaAd.filter(x=>x.ad.pct >= 70).length; }catch(e){ return '—'; } })(), 'var(--gold,#c9a64a)')}</div>
     <div id="conta-op-resumo">${(()=>{ try{ return opResumoInner(); }catch(e){ return ''; } })()}</div>
     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">${kpi('Inscritos', (cont.insc || 0) + (cont.aguarda || 0))}${kpi('Docs prontos (média)', media + '%')}${kpi('Atenção (prazos)', atencao, atencao ? 'var(--amber)' : '')}</div>
     ${bloco('Funil por etapa', '<div style="display:flex; flex-direction:column; gap:6px;">' + funil + '</div>')}
