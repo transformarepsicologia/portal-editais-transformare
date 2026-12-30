@@ -7319,7 +7319,7 @@ function openDetalhe(id){
   currentDetailId = id;
   const o = oportunidades.find(x=>x.id===id);
   if(!o || !visivelAoCliente(o)){ toast('Este edital não está disponível no momento.'); nav('editais'); return; }
-  if(o.ehConvenio){ openDetalheConvenio(o); return; }
+  if(o.ehConvenio){ if(o.travado){ solicitarPlanoEssencial(); return; } openDetalheConvenio(o); return; }
   if(!window._reabrindo) registrarEvento('abrir', o);
   marcarVistoSino(id);
   const isFav = favoritos.has(id);
@@ -17907,6 +17907,11 @@ async function anexarConvenios(){
     try{
       const { data, error } = await _sb.from('convenios').select('*').eq('publicado', true).neq('situacao','mapeada').order('atualizado_em', {ascending:false}).limit(1000);
       if(!error) novos = (data||[]).map(convMapear);
+      // Sem acesso (plano gratuito): mostra só a vitrine, com o cadeado do Plano Pro no lugar dos detalhes.
+      if(!error && !novos.length && !adminAuthed && userProfile){
+        const pv = await _sb.rpc('convenios_previa');
+        if(!pv.error) novos = (pv.data||[]).map(r=>({ ...convMapear(r), travado:true }));
+      }
     }catch(e){}
   }
   // Tira os antigos só DEPOIS da consulta: duas chamadas ao mesmo tempo não somam o mesmo convênio duas vezes.
@@ -17932,7 +17937,7 @@ function renderCardConvenio(o){
           <span class="tag">Local: ${esc(convLocalTxt(o))}</span>
           <span class="tag">${esc(o.quemPode)}</span>
         </div>
-        <div class="op-meta" style="margin-top:6px;"><span class="conv-rot">Prazo</span> ${esc(o.prazoTxt)} &nbsp; <span class="conv-rot">Valor por sessão</span> ${esc(o.valorSessao || 'Não informado')}</div>
+        ${o.travado ? `<div style="margin-top:8px;">${travaProHTML('Prazo, valores e como se inscrever: Plano Pro')}</div>` : `<div class="op-meta" style="margin-top:6px;"><span class="conv-rot">Prazo</span> ${esc(o.prazoTxt)} &nbsp; <span class="conv-rot">Valor por sessão</span> ${esc(o.valorSessao || 'Não informado')}</div>`}
         ${o.verificadoEm ? `<div class="conv-rot" style="margin-top:8px;">Verificado em ${esc(o.verificadoEm)}</div>` : ''}
       </div>
       <div class="op-right">
