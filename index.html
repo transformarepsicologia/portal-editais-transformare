@@ -6646,6 +6646,9 @@ function renderMinhaConta(){
     if(nav_){
       nav_.querySelectorAll('button').forEach(b=>{ const oc = b.getAttribute('onclick') || ''; if(/nav\('(alertas|andamento|favoritos)'\)/.test(oc)) b.remove(); });
       nav_.insertAdjacentHTML('afterbegin', `<button type="button" class="conta-atalho" onclick="nav('${painelTeste() ? 'painel' : 'alertas'}')"><span class="ca-ico" aria-hidden="true">${painelTeste() ? '📊' : '🎯'}</span><span class="ca-txt"><strong>${painelTeste() ? 'Dashboard de oportunidades' : 'Minhas oportunidades'}</strong><small id="atalho-op-txt">${opAtalhoTexto()}</small></span><span class="ca-seta" aria-hidden="true">›</span></button>`);
+      const _btAl = `<button type="button" class="conta-atalho" onclick="nav('alertas')"><span class="ca-ico" aria-hidden="true">🔔</span><span class="ca-txt"><strong>Meus Alertas</strong><small id="atalho-alertas-txt">${alertasAtalhoTexto()}</small></span><span class="ca-seta" aria-hidden="true">›</span></button>`;
+      const _cert = nav_.querySelector('.conta-certidoes');
+      if(_cert) _cert.insertAdjacentHTML('afterend', _btAl); else nav_.insertAdjacentHTML('beforeend', _btAl);
     }
   }
   // Perfil enxuto: só o que está preenchido + barra de progresso (o resto vira "Completar perfil")
