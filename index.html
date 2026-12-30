@@ -2727,7 +2727,10 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
   </div>
 
   <div class="admin-tabpanel" id="admin-tab-config">
-  <div class="section-title" style="font-size:17px; margin-top:8px;">Prefeituras com API</div>
+  <div class="section-title" style="font-size:17px; margin-top:8px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; user-select:none;" onclick="prefApiToggle()">
+    <span>Prefeituras com API</span>
+    <span id="pref-api-arrow" style="transition:transform .2s; display:inline-block;">▾</span>
+  </div>
   <p class="section-sub">Prefeituras em que a busca do Claude encontrou API de licitações. Mostra se cada uma está respondendo. A conferência roda todo dia de manhã; você também pode conferir agora.</p>
   <div class="panel" id="pref-api-box" style="margin-bottom:18px;"><span style="font-size:13px; color:var(--ink-dim);">Carregando…</span></div>
   <div class="section-title" style="font-size:17px; margin-top:8px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; user-select:none;" onclick="toggleCadastrosAuxiliares()">
@@ -16190,7 +16193,13 @@ async function l2Desfazer(pid){
 }
 
 /* ===== Prefeituras com API (ADM): lista e saúde de cada uma ===== */
-let _prefApi = [];
+let _prefApi = [], _prefApiAberto = false;
+function prefApiToggle(){
+  _prefApiAberto = !_prefApiAberto;
+  const l = document.getElementById('pref-api-lista'), a = document.getElementById('pref-api-arrow');
+  if(l) l.style.display = _prefApiAberto ? '' : 'none';
+  if(a) a.style.transform = _prefApiAberto ? 'rotate(180deg)' : '';
+}
 function _prefApiQuando(iso){ if(!iso) return '—'; const d = new Date(iso); return isNaN(d) ? '—' : d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' }); }
 async function prefApiCarregar(){
   const box = document.getElementById('pref-api-box'); if(!box || !_sb) return;
@@ -16209,7 +16218,7 @@ function prefApiRender(){
   box.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
       <div style="font-size:13px;"><strong>${_prefApi.length}</strong> prefeituras · <span style="color:var(--teal);">${ok} funcionando</span>${inst ? ' · <span style="color:var(--amber);">' + inst + ' com 1 falha</span>' : ''}${fora ? ' · <span style="color:var(--coral);">' + fora + ' fora do ar</span>' : ''}${nv ? ' · ' + nv + ' sem conferir' : ''}</div>
       <button type="button" class="btn-ghost" id="pref-api-btn" style="font-size:12.5px; padding:5px 12px;" onclick="prefApiConferirAgora()">↻ Conferir agora</button></div>
-    <div class="hoje-lista">${linhas || '<span style="font-size:13px; color:var(--ink-dim);">Nenhuma prefeitura cadastrada.</span>'}</div>`;
+    <div class="hoje-lista" id="pref-api-lista" style="${_prefApiAberto ? '' : 'display:none;'}">${linhas || '<span style="font-size:13px; color:var(--ink-dim);">Nenhuma prefeitura cadastrada.</span>'}</div>`;
 }
 async function prefApiConferirAgora(){
   const btn = document.getElementById('pref-api-btn'); if(btn){ btn.disabled = true; btn.textContent = 'Conferindo… pode levar alguns minutos'; }
