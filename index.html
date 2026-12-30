@@ -1786,6 +1786,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
   <button class="back-link" onclick="nav('minha-conta')">← Voltar à minha conta</button>
   <div class="page-head"><span class="eyebrow">Plano Pró</span><h2>📊 Dashboard de oportunidades</h2><p>Veja de uma vez o que é novo, o que é aderente e como está cada edital em andamento.</p></div>
   <div class="op-tabs" data-op-tabs></div>
+  <div id="painel-avisos" style="margin-bottom:6px;"></div>
   <div id="painel-op"></div>
 </section>
 <section class="view" id="view-andamento">
@@ -1824,7 +1825,7 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
     </div>
   </div>
 
-  <div class="admin-flag" style="background:rgba(140,124,240,0.1); border-color:rgba(140,124,240,0.35); color:var(--violet-texto);">ℹ Os alertas aparecem aqui e na sua área Minha conta. Para ser avisado no celular, ative as notificações logo abaixo.</div>
+  <div class="admin-flag" style="background:rgba(140,124,240,0.1); border-color:rgba(140,124,240,0.35); color:var(--violet-texto);">ℹ Aqui ficam todos os seus alertas: editais novos, atualizações e vencimento de documentos. Para ser avisado no celular, ative as notificações logo abaixo.</div>
   <div id="op-feed" style="display:none;"></div>
   <details class="filter-panel alerta-sec" style="display:none;"><summary>🔔 Notificações no celular</summary><div id="push-card"></div></details>
   <details class="filter-panel alerta-sec" style="display:none;"><summary>💬 Mensagens por WhatsApp</summary><div id="wa-aviso-card"></div></details>
@@ -9908,14 +9909,14 @@ function opTabsRender(ativa){
   const hosts = document.querySelectorAll('[data-op-tabs]'); if(!hosts.length) return;
   if(!layoutOp() || !userProfile){ hosts.forEach(h=>h.innerHTML = ''); return; }
   const c = opContagens();
-  const abas = (painelTeste() ? [['painel','📊 Dashboard']] : []).concat([['alertas','Novos'], ['aderentes','Aderentes'], ['favoritos','Favoritos'], ['andamento','Em andamento']]);
+  const abas = (painelTeste() ? [['painel','📊 Dashboard']] : []).concat([['aderentes','Aderentes'], ['favoritos','Favoritos'], ['andamento','Em andamento']]);
   const html = abas.map(([v, t])=>{
     const on = v === _opAtiva, n = c[v];
     const alerta = v === 'alertas' && n > 0;
     const dash = v === 'painel' ? 'font-size:15px; padding:9px 16px; font-weight:700; border:1.5px solid var(--gold,#c9a64a); color:var(--gold,#c9a64a); ' + (on ? 'background:rgba(201,166,74,.16);' : '') : '';
     return `<button type="button" class="btn-ghost" onclick="nav('${v}')" style="${dash}${on && v !== 'painel' ? 'border-color:var(--teal); color:var(--teal); font-weight:700;' : ''}">${t} <span style="${alerta ? 'color:var(--amber); font-weight:700;' : 'opacity:.75;'}">${n === undefined ? '' : n}</span></button>`;
   }).join('');
-  hosts.forEach(h=>h.innerHTML = html);
+  hosts.forEach(h=>h.innerHTML = (h.closest && h.closest('#view-alertas')) ? '' : html);
 }
 
 /* ---- Minhas oportunidades: cada edital aparece em uma aba só ---- */
@@ -9973,9 +9974,9 @@ function opFeedItens(){
   return opDocsVencendo().concat(nov, opEditaisNovos());
 }
 const OP_ORIGEM = { favorito:'Favorito', andamento:'Em andamento', interesse:'Acompanhando' };
-function opFeedRender(){
-  const box = document.getElementById('op-feed'); if(!box) return;
-  const itens = opFeedItens();
+function opFeedRender(boxId, soEditais){
+  const box = document.getElementById(boxId || 'op-feed'); if(!box) return;
+  const itens = soEditais ? opFeedItens().filter(x=>x.tipo !== 'doc') : opFeedItens();
   const linha = x=>{
     if(x.tipo === 'doc'){
       const f = x.d.falta, quando = f < 0 ? 'venceu há ' + (-f) + (f === -1 ? ' dia' : ' dias') : (f === 0 ? 'vence hoje' : 'vence em ' + f + (f === 1 ? ' dia' : ' dias'));
@@ -9989,8 +9990,9 @@ function opFeedRender(){
     const o = x.o, rot = x.tipo === 'aderente' ? `Novo edital com ${x.pct}% de aderência` : (x.tipo === 'sinal' ? 'Novo edital: confira se aceita a sua profissão' : 'Novo edital nos seus alertas');
     return `<div class="panel" style="margin-bottom:8px; cursor:pointer;" onclick="openDetalhe(${o.id})"><div class="caption" style="margin:0 0 2px; color:var(--teal); font-weight:700;">● ${rot}</div><div style="font-weight:700; font-size:14px;">${esc(o.orgao || '')}${o.cidade ? ' — ' + esc(o.cidade) + '/' + esc(o.uf || '') : ''}</div><div style="font-size:13px; color:var(--ink-muted); margin-top:2px;">${esc(String(o.objeto || o.edital || '').slice(0, 110))}</div>${opAderBarraHTML(o.id)}${x.tipo === 'sinal' ? `<div style="font-size:12.5px; color:var(--amber); font-weight:700; margin-top:4px;">⚠ A lista do edital não traz a sua profissão, mas o título cita ${esc(x.sinal)}.</div>` : ''}</div>`;
   };
-  box.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin:4px 0 10px;"><div class="section-title" style="font-size:17px; margin:0;">Avisos para você <span class="caption" style="margin:0;">${itens.length ? itens.length + ' não lido(s)' : ''}</span></div>${itens.length ? '<button class="btn-ghost" style="font-size:12px; padding:5px 12px;" onclick="opMarcarTodosLidos()">Marcar todos como lidos</button>' : ''}</div>`
+  box.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin:4px 0 10px;"><div class="section-title" style="font-size:17px; margin:0;">${soEditais ? 'Avisos sobre editais' : 'Avisos para você'} <span class="caption" style="margin:0;">${itens.length ? itens.length + ' não lido(s)' : ''}</span></div>${itens.length ? '<button class="btn-ghost" style="font-size:12px; padding:5px 12px;" onclick="opMarcarTodosLidos()">Marcar todos como lidos</button>' : ''}</div>`
     + (itens.length ? itens.map(linha).join('') : `<div class="empty-state" style="margin-bottom:12px;">Nenhum aviso novo. Aqui aparecem os editais novos aderentes ao seu perfil e as atualizações dos seus favoritos, dos editais em andamento e dos que você marcou com interesse.</div>`);
+  if(!boxId && document.getElementById('painel-avisos')) opFeedRender('painel-avisos', true);
 }
 async function opAbrirAviso(idNov, idEdital){
   const n = _opNov.find(x=>x.id === idNov); if(n) n.lida = true;
@@ -10246,6 +10248,7 @@ async function painelOpRender(){
   if(_adEstUser !== userProfile.id) await adEstCarregar();
   try{ opTabsRender('painel'); }catch(e){}
   host.innerHTML = painelTeste() ? andPainelHTML(andItens()) : '';
+  try{ opFeedRender('painel-avisos', true); }catch(e){}
 }
 async function andRender(){
   const et = document.getElementById('and-etapas'), cards = document.getElementById('and-cards'); if(!et || !cards) return;
@@ -10377,6 +10380,7 @@ function marcarTodosVistosSino(ev){
   renderBell();
 }
 function alertasAtalhoTexto(){
+  try{ if(layoutOp() && userProfile){ const t = opFeedItens().length; return t > 0 ? '<span style="color:var(--amber); font-weight:700;">● ' + t + (t === 1 ? ' aviso não lido' : ' avisos não lidos') + '</span>' : 'Nenhum aviso novo por enquanto'; } }catch(e){}
   if(alertaSemCriterio()) return 'Seus critérios de aviso';
   const n = matchedAlertItems().filter(o=>!sinoVistos.has(o.id)).length;
   return n > 0 ? '<span style="color:var(--amber); font-weight:700;">● ' + n + (n === 1 ? ' edital novo para ver' : ' editais novos para ver') + '</span>' : 'Nenhum edital novo por enquanto';
