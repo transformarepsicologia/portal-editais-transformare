@@ -16445,7 +16445,7 @@ function renderHoje(){
   const atualizados = oportunidades.filter(o=>o.atualizacaoPncp);
   const elAt = document.getElementById('hoje-atualizacoes');
   if(elAt) elAt.innerHTML = atualizados.length
-    ? '<div class="hoje-lista">' + atualizados.map(o=>`<div class="linha"><span><a href="${SITE_URL}/?e=${o.id - 900000}" target="_blank" rel="noopener" style="color:inherit; text-decoration:underline;" title="Abrir este edital no catálogo da Transformare">${esc(o.edital)}</a> — ${esc(o.orgao||'')} (${esc(o.uf||'')})<br><span style="color:var(--amber); font-size:12.5px;">↻ ${esc(o.atualizacaoPncp)}${o.atualizacaoPncpEm ? ' · detectado em ' + esc(o.atualizacaoPncpEm) : ''}</span></span><span style="display:flex; gap:6px;"><button class="btn-ghost" style="font-size:12px; padding:3px 10px; color:var(--teal); border-color:var(--teal);" onclick="marcarAtualizacaoVista(${o.id})">Visto</button></span></div>`).join('') + '</div>'
+    ? '<div class="hoje-lista">' + atualizados.map(o=>`<div class="linha"><span><a href="${SITE_URL}/?e=${o.id - 900000}" onclick="abrirAtualizacaoNoCatalogo(${o.id}); return false;" style="color:inherit; text-decoration:underline;" title="Abrir este edital no catálogo da Transformare">${esc(o.edital)}</a> — ${esc(o.orgao||'')} (${esc(o.uf||'')})<br><span style="color:var(--amber); font-size:12.5px;">↻ ${esc(o.atualizacaoPncp)}${o.atualizacaoPncpEm ? ' · detectado em ' + esc(o.atualizacaoPncpEm) : ''}</span></span><span style="display:flex; gap:6px;"><button class="btn-ghost" style="font-size:12px; padding:3px 10px; color:var(--teal); border-color:var(--teal);" onclick="marcarAtualizacaoVista(${o.id})">Visto</button></span></div>`).join('') + '</div>'
     : '<span style="font-size:13px; color:var(--ink-dim);">Nenhuma atualização pendente.</span>';
   document.getElementById('hoje-encerrando').innerHTML = encerrando.length
     ? '<div class="hoje-lista">' + encerrando.map(o=>`<div class="linha"><span>${esc(o.edital)} — ${esc(o.orgao)} (${esc(o.uf)})</span><span style="display:flex; gap:8px; align-items:center;"><span style="color:var(--amber);">${esc(o.prazo)}</span><button class="btn-ghost" style="font-size:12px; padding:3px 10px;" onclick="openDetalhe(${o.id})">Ver</button></span></div>`).join('') + '</div>'
@@ -16464,6 +16464,13 @@ async function marcarAtualizacaoVista(id){
   if(typeof renderHoje==='function') renderHoje();
 }
 function abrirEditalProblema(id){ openAdminForm(id); }
+// Abre o edital dentro do próprio Radar (já como ADM), sem depender do link público, que esconde editais fora de circulação.
+function abrirAtualizacaoNoCatalogo(id){
+  const o = oportunidades.find(x=>x.id===id);
+  if(o && visivelAoCliente(o)){ openDetalhe(id); return; }
+  toast('Este edital está oculto do catálogo dos clientes (sinalizado com problema). Abrindo para edição.');
+  openAdminForm(id);
+}
 
 /* ---- Sinalização manual de "edital com problema" (analista) ---- */
 let _problemaAlvo = null;
