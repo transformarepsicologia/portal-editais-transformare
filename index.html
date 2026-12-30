@@ -16467,7 +16467,15 @@ function abrirEditalProblema(id){ openAdminForm(id); }
 // Abre o edital dentro do próprio Radar (já como ADM), sem depender do link público, que esconde editais fora de circulação.
 function abrirAtualizacaoNoCatalogo(id){
   const o = oportunidades.find(x=>x.id===id);
-  if(o && visivelAoCliente(o)){ openDetalhe(id); return; }
+  if(o && visivelAoCliente(o)){
+    const y = window.scrollY;
+    adminTabAtual = 'hoje';
+    openDetalhe(id);
+    // Voltar leva de novo ao painel ADM, na mesma posição da lista.
+    detalheOrigem = { view:'admin', y };
+    const bv = document.getElementById('detalhe-voltar'); if(bv) bv.textContent = '← Voltar ao painel ADM';
+    return;
+  }
   toast('Este edital está oculto do catálogo dos clientes (sinalizado com problema). Abrindo para edição.');
   openAdminForm(id);
 }
