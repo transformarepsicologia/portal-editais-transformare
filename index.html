@@ -7372,7 +7372,7 @@ function openDetalhe(id){
             </div>
             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
               ${(adminAuthed && !o.ehPregao) ? l2BotaoDetalhe(o.id) : ''}
-              ${(adminAuthed && !o.ehPregao) ? `<button class="btn-ghost" style="font-size:12.5px; padding:8px 14px; white-space:nowrap;" onclick="editarDoDetalhe(${o.id})">✎ Editar (admin)</button><button class="btn-editar-adm" style="color:var(--teal); border-color:var(--teal);" title="Lê o edital e todos os anexos e prepara a análise pronta (use nos editais de interesse)" onclick="solicitarAnaliseEdital(${o.id})">🔎 Análise completa</button><button class="btn-ghost" style="font-size:12.5px; padding:8px 14px; white-space:nowrap; color:var(--coral); border-color:var(--coral);" onclick="abrirConfirmExclusao(${o.id})">🗑 Excluir</button>` : ''}
+              ${(adminAuthed && !o.ehPregao) ? `<button class="btn-ghost" style="font-size:12.5px; padding:8px 14px; white-space:nowrap;" onclick="editarDoDetalhe(${o.id})">✎ Editar (admin)</button>${ehEditalSoNesteAparelho(o) ? `<button class="btn-ghost" style="font-size:12.5px; padding:8px 14px; white-space:nowrap; color:var(--amber); border-color:var(--amber);" title="Este edital está só neste aparelho. Publique para as clientes verem e para entrar na aderência." onclick="publicarEditalManual(${o.id})">☁ Publicar no catálogo</button>` : ''}<button class="btn-editar-adm" style="color:var(--teal); border-color:var(--teal);" title="Lê o edital e todos os anexos e prepara a análise pronta (use nos editais de interesse)" onclick="solicitarAnaliseEdital(${o.id})">🔎 Análise completa</button><button class="btn-ghost" style="font-size:12.5px; padding:8px 14px; white-space:nowrap; color:var(--coral); border-color:var(--coral);" onclick="abrirConfirmExclusao(${o.id})">🗑 Excluir</button>` : ''}
               <button class="fav-btn ${isFav?'active':''}" style="font-size:24px;" onclick="toggleFav(${o.id})">${isFav?'★':'☆'}</button>
             </div>
           </div>
@@ -11986,6 +11986,34 @@ async function afProfNova(){
 // Atalho pro admin editar um edital direto da página de detalhe (menu
 // Editais), sem sair de onde está — o formulário abre como uma janela por
 // cima da própria página, não leva pro Painel administrativo.
+// Edital criado à mão no ADM fica só neste aparelho (id grande). Publicar grava no banco para todos verem.
+function ehEditalSoNesteAparelho(o){ return !!(o && !o.ehPregao && !o.ehConvenio && !o.origemSupabase && o.id >= 5000000); }
+async function publicarEditalManual(id){
+  const o = oportunidades.find(x=>x.id===id);
+  if(!ehEditalSoNesteAparelho(o) || !_sb) return;
+  if(!confirm('Publicar "' + (o.edital || 'este edital') + '" no catálogo? Depois disso todas as clientes passam a ver este edital.')) return;
+  const iso = v => { const r = _dataBRParaISO(v); return r === undefined ? null : r; };
+  const generico = u => !u || /gov\.br\/pncp\/pt-br\/?$/i.test(u);
+  const payload = {
+    edital:o.edital, tipo:o.tipo, orgao:o.orgao, objeto:o.objeto, cidade:o.cidade || null, uf:o.uf || null, situacao:o.situacao,
+    profissoes:o.profissoes || [], modalidade:o.modalidade, abrangencia:o.abrangencia,
+    prazo: o.prazoIndeterminado ? null : iso(o.prazo), publicacao: iso(o.publicacao), abertura: iso(o.abertura),
+    indice:o.indice == null ? null : o.indice,
+    valor_atendimento:o.valorAtendimento, valor_mensal:o.valorMensal, valor_hora:o.valorHora, volume_estimado:o.volume, valor_maximo:o.valorMaximo,
+    requisitos:o.requisitos, pontos_positivos:o.pontosPositivos, pontos_atencao:o.pontosAtencao,
+    documentos:o.documentos || [], movimentacoes:o.movimentacoes || [], remuneracao:(o.remuneracao || []).map(String), aceita_contratacao:o.aceitaContratacao || [],
+    escolaridade_minima:o.escolaridadeMinima || null, experiencia_minima_anos:o.experienciaMinimaAnos || null,
+    url_oficial: generico(o.urlOficial) ? null : o.urlOficial, url_edital:o.urlEdital || null, url_pncp:o.urlPncp || null, url_inscricao:o.urlInscricao || null,
+    email_inscricao:o.emailInscricao || null, prazo_confirmado:!!o.prazoConfirmado, prazo_indeterminado:!!o.prazoIndeterminado
+  };
+  const { data, error } = await _sb.rpc('publicar_edital_manual', { p: payload });
+  if(error || !data){ toast('Não foi possível publicar: ' + ((error && error.message) || 'sem resposta')); return; }
+  oportunidades = oportunidades.filter(x=>x.id !== id);
+  try{ await storeSet('oportunidades', oportunidades.filter(x=>!x.ehPregao && !x.ehConvenio)); }catch(e){}
+  toast('Edital publicado no catálogo.');
+  try{ await carregarEditaisSupabase(); }catch(e){}
+  openDetalhe(900000 + Number(data));
+}
 function editarDoDetalhe(id){
   openAdminForm(id);
 }
