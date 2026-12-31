@@ -6984,6 +6984,8 @@ function janelaNovidade(o){
   return periodo > 365 ? 30 : periodo >= 180 ? 15 : periodo >= 30 ? 7 : 0;
 }
 function eRecente(o){
+  // Edital que o ADM publicou à mão e quer destacar como novo por alguns dias, mesmo com a data oficial antiga.
+  if(o.novoAte){ const h = new Date(); const hojeISO = h.getFullYear() + '-' + String(h.getMonth()+1).padStart(2,'0') + '-' + String(h.getDate()).padStart(2,'0'); if(String(o.novoAte) >= hojeISO) return true; }
   const dias = _diasDesde(o.publicacao);
   return dias !== null && dias >= 0 && dias <= janelaNovidade(o);
 }
@@ -17860,7 +17862,7 @@ function mapEditalSupabase(row){
     prazoConfirmado: !!row.prazo_confirmado,
     abertura: row.abertura ? formatarDataBR(row.abertura) : null,
     publicacao: formatarDataBR(row.publicacao),
-    criadoEmISO: row.criado_em || null,
+    criadoEmISO: row.criado_em || null, novoAte: row.novo_ate || null,
     horaPublicacao: row.hora_publicacao || '',
     indice,
     temIndice: indice != null || row.tem_indice === true,
