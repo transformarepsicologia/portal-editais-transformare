@@ -4644,6 +4644,15 @@ function cartaoValorHTML(o){
   return `<div style="margin-top:8px; font-size:13px; color:var(--ink-muted);"><strong style="color:var(--ink);">Valor:</strong> ${v ? esc(v.t) : 'não informado no edital'}</div>`;
 }
 // O link oficial do edital fica sempre aberto, em todos os níveis.
+// Link do cabeçalho do edital: edital cadastrado à mão usa o link do edital que o ADM informou (site do órgão); a página genérica do PNCP não conta como link do órgão.
+function linkCabecalhoEdital(o){
+  const generico = u => !u || /gov\.br\/pncp\/pt-br\/?$/i.test(u) || /pncp\.gov\.br\/app\/editais\/?$/i.test(u);
+  const ehPncp = u => /pncp\.gov\.br|gov\.br\/pncp/i.test(u || '');
+  if(o.origemSupabase || o.ehPregao){ return o.urlOficial ? { url:o.urlOficial, rotulo:'ver no PNCP' } : null; }
+  const url = [o.urlEdital, o.urlOficial].find(u=>u && !generico(u)) || '';
+  if(!url) return null;
+  return { url, rotulo: ehPncp(url) ? 'ver no PNCP' : 'site do órgão' };
+}
 function linkOficialDe(o){ return o.urlOficial || o.urlEdital || o.urlPncp || ''; }
 function cartaoLinkOficialHTML(o){
   const u = linkOficialDe(o);
@@ -7359,7 +7368,7 @@ function openDetalhe(id){
             <div>
               <div class="op-meta">${o.edital} · ${o.tipo}</div>
               <h3>${o.objeto}</h3>
-              <div class="detail-org">${esc(orgaoLocalTexto(o))} ${o.urlOficial ? `· <a href="${o.urlOficial}" target="_blank" rel="noopener" style="color:var(--teal); text-decoration:none;">${(o.origemSupabase || o.ehPregao) ? 'ver no PNCP' : 'site do órgão'} ↗</a>` : ''}${o.abertura && o.publicacao && o.publicacao !== 'Não informado' ? ` · divulgado em ${esc(o.publicacao)}` : ''}</div>
+              <div class="detail-org">${esc(orgaoLocalTexto(o))} ${linkCabecalhoEdital(o) ? `· <a href="${esc(linkCabecalhoEdital(o).url)}" target="_blank" rel="noopener" style="color:var(--teal); text-decoration:none;">${linkCabecalhoEdital(o).rotulo} ↗</a>` : ''}${o.abertura && o.publicacao && o.publicacao !== 'Não informado' ? ` · divulgado em ${esc(o.publicacao)}` : ''}</div>
             </div>
             <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
               ${(adminAuthed && !o.ehPregao) ? l2BotaoDetalhe(o.id) : ''}
