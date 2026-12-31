@@ -11197,7 +11197,9 @@ async function confirmarExclusao(){
 }
 async function adminDelete(id){
   // Edital real (catálogo no Supabase): exclui de verdade no banco; só some da tela se o banco confirmar.
-  if(id >= 900000 && _sb){
+  // Edital guardado só neste aparelho recebe um id enorme (Date.now) ao carregar; esses NÃO estão no banco e saem só daqui.
+  const ehDoBanco = id >= 900000 && id < 5000000;
+  if(ehDoBanco && _sb){
     const { data, error } = await _sb.from('editais').delete().eq('id', id - 900000).select('id');
     if(error){ toast('Não foi possível excluir no banco: ' + error.message); return; }
     if(!data || data.length === 0){ toast('Não foi excluído: sem permissão ou edital não encontrado no banco.'); return; }
@@ -11205,7 +11207,7 @@ async function adminDelete(id){
   oportunidades = oportunidades.filter(o=>o.id!==id);
   favoritos.delete(id);
   storeSet('oportunidades', oportunidades.filter(o=>!o.ehPregao && !o.ehConvenio));
-  toast('Edital excluído' + (id >= 900000 ? ' do catálogo (uma cópia fica guardada no banco)' : ''));
+  toast('Edital excluído' + (ehDoBanco ? ' do catálogo (uma cópia fica guardada no banco)' : ''));
   if(document.getElementById('admin-form-modal').classList.contains('open')) closeAdminForm();
   if(document.getElementById('view-detalhe').classList.contains('active')) nav('editais');
   renderAdmin();
