@@ -9960,22 +9960,24 @@ async function opNovCarregar(){
   }catch(e){}
   try{ opTabsRender(); if(document.getElementById('view-alertas').classList.contains('active')) opFeedRender(); }catch(e){}
 }
-function opEditaisNovos(){
+function opEditaisNovos(comLidos){
   if(!userProfile) return [];
   const min = userProfile.aderenciaMin || 70, temCrit = !alertaSemCriterio();
   const out = [];
   oportunidades.forEach(o=>{
     if(!o.criadoEmISO || !eRecente(o)) return;
     if(!visivelAoCliente(o) || situacaoExibida(o) === 'Encerrado' || situacaoExibida(o) === 'Excluído do PNCP') return;
-    if(sinoVistos.has(o.id) || favoritos.has(o.id) || opEmAndamento(o) || _adEst[String(o.id)]) return;
+    if(favoritos.has(o.id) || opEmAndamento(o) || _adEst[String(o.id)]) return;
+    const lido = sinoVistos.has(o.id);
+    if(lido && !comLidos) return;   // lidos só aparecem na lista (em letra normal) enquanto valer a janela de novidade
     let pct = null;
     const temProf = (userProfile.profs || []).length > 0;
     const profOk = !temProf || editalListaProfissao(o, userProfile.profs);
     const sinal = temProf && !profOk ? termoProfNoTitulo(o, userProfile.profs) : '';
     try{ if(temProf){ const a = calcularAderencia(o, userProfile); pct = a.pct; } }catch(e){}
-    if(profOk && pct !== null && pct >= min) out.push({ tipo:'aderente', o, pct });
-    else if(temCrit && alertaCombina(o) && (profOk || sinal)) out.push({ tipo:'alerta', o });
-    else if(sinal && pct !== null && pct >= min) out.push({ tipo:'sinal', o, sinal });
+    if(profOk && pct !== null && pct >= min) out.push({ tipo:'aderente', o, pct, lido });
+    else if(temCrit && alertaCombina(o) && (profOk || sinal)) out.push({ tipo:'alerta', o, lido });
+    else if(sinal && pct !== null && pct >= min) out.push({ tipo:'sinal', o, sinal, lido });
   });
   return out.sort((a,b)=>(b.pct||0) - (a.pct||0));
 }
@@ -10007,13 +10009,16 @@ function opFeedItens(soNaoLidos){
   const nov = _opNov.filter(n=>!n.lida).map(n=>({ tipo:'nov', n }));
   let docs = opDocsVencendo();
   if(soNaoLidos){ const lidos = opDocsLidos(); docs = docs.filter(x=>!lidos.has(opDocChave(x.d))); }
-  return docs.concat(nov, opEditaisNovos());
+  return docs.concat(nov, opEditaisNovos(!soNaoLidos));
 }
 const OP_ORIGEM = { favorito:'Favorito', andamento:'Em andamento', interesse:'Acompanhando' };
 function opFeedRender(boxId, soEditais){
   const box = document.getElementById(boxId || 'op-feed'); if(!box) return;
   const itens = soEditais ? opFeedItens().filter(x=>x.tipo !== 'doc') : opFeedItens();
   if(soEditais && !itens.length){ box.innerHTML = ''; return; }
+  const docsLidos = opDocsLidos();
+  const naoLido = x=>x.tipo === 'doc' ? !docsLidos.has(opDocChave(x.d)) : (x.tipo === 'nov' ? true : !x.lido);
+  const nNaoLidos = itens.filter(naoLido).length;
   const linha = x=>{
     if(x.tipo === 'doc'){
       const f = x.d.falta, quando = f < 0 ? 'venceu há ' + (-f) + (f === -1 ? ' dia' : ' dias') : (f === 0 ? 'vence hoje' : 'vence em ' + f + (f === 1 ? ' dia' : ' dias'));
@@ -10024,10 +10029,10 @@ function opFeedRender(boxId, soEditais){
       const nome = o ? `${esc(o.orgao || '')}${o.cidade ? ' — ' + esc(o.cidade) + '/' + esc(o.uf || '') : ''}` : 'Edital';
       return `<div class="panel" style="margin-bottom:8px; cursor:pointer;" onclick="opAbrirAviso(${x.n.id}, ${900000 + x.n.edital_id})"><div class="caption" style="margin:0 0 2px; color:var(--amber); font-weight:700;">● ${esc(OP_ORIGEM[x.n.origem] || 'Atualização')} · atualização</div><div style="font-weight:700; font-size:14px;">${nome}</div><div style="font-size:13px; color:var(--ink-muted); margin-top:2px;">${esc(x.n.texto)}</div></div>`;
     }
-    const o = x.o, rot = x.tipo === 'aderente' ? `Novo edital com ${x.pct}% de aderência` : (x.tipo === 'sinal' ? 'Novo edital: confira se aceita a sua profissão' : 'Novo edital nos seus alertas');
-    return `<div class="panel" style="margin-bottom:8px; cursor:pointer;" onclick="openDetalhe(${o.id})"><div class="caption" style="margin:0 0 2px; color:var(--teal); font-weight:700;">● ${rot}</div><div style="font-weight:700; font-size:14px;">${esc(o.orgao || '')}${o.cidade ? ' — ' + esc(o.cidade) + '/' + esc(o.uf || '') : ''}</div><div style="font-size:13px; color:var(--ink-muted); margin-top:2px;">${esc(String(o.objeto || o.edital || '').slice(0, 110))}</div>${opAderBarraHTML(o.id)}${x.tipo === 'sinal' ? `<div style="font-size:12.5px; color:var(--amber); font-weight:700; margin-top:4px;">⚠ A lista do edital não traz a sua profissão, mas o título cita ${esc(x.sinal)}.</div>` : ''}</div>`;
+    const o = x.o, lido = !!x.lido, pesoT = lido ? 400 : 700, pto = lido ? '○' : '●', rot = x.tipo === 'aderente' ? `Novo edital com ${x.pct}% de aderência` : (x.tipo === 'sinal' ? 'Novo edital: confira se aceita a sua profissão' : 'Novo edital nos seus alertas');
+    return `<div class="panel" style="margin-bottom:8px; cursor:pointer;${lido ? ' opacity:.8;' : ''}" onclick="openDetalhe(${o.id})"><div class="caption" style="margin:0 0 2px; color:var(--teal); font-weight:${pesoT};">${pto} ${rot}</div><div style="font-weight:${pesoT}; font-size:14px;">${esc(o.orgao || '')}${o.cidade ? ' — ' + esc(o.cidade) + '/' + esc(o.uf || '') : ''}</div><div style="font-size:13px; color:var(--ink-muted); margin-top:2px;">${esc(String(o.objeto || o.edital || '').slice(0, 110))}</div>${opAderBarraHTML(o.id)}${x.tipo === 'sinal' ? `<div style="font-size:12.5px; color:var(--amber); font-weight:700; margin-top:4px;">⚠ A lista do edital não traz a sua profissão, mas o título cita ${esc(x.sinal)}.</div>` : ''}</div>`;
   };
-  box.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin:4px 0 10px;"><div class="section-title" style="font-size:17px; margin:0;">${soEditais ? 'Avisos sobre editais' : 'Avisos para você'} <span class="caption" style="margin:0;">${itens.length ? itens.length + ' não lido(s)' : ''}</span></div>${itens.length ? '<button class="btn-ghost" style="font-size:12px; padding:5px 12px;" onclick="opMarcarTodosLidos()">Marcar todos como lidos</button>' : ''}</div>`
+  box.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin:4px 0 10px;"><div class="section-title" style="font-size:17px; margin:0;">${soEditais ? 'Avisos sobre editais' : 'Avisos para você'} <span class="caption" style="margin:0;">${itens.length ? (nNaoLidos ? nNaoLidos + ' não lido(s)' : 'tudo lido') + ' · ' + itens.length + ' no total' : ''}</span></div>${nNaoLidos ? '<button class="btn-ghost" style="font-size:12px; padding:5px 12px;" onclick="opMarcarTodosLidos()">Marcar todos como lidos</button>' : ''}</div>`
     + (itens.length ? itens.map(linha).join('') : `<div class="empty-state" style="margin-bottom:12px;">Nenhum aviso novo. Aqui aparecem os editais novos aderentes ao seu perfil e as atualizações dos seus favoritos, dos editais em andamento e dos que você marcou com interesse.</div>`);
   if(!boxId && document.getElementById('painel-avisos')) opFeedRender('painel-avisos', true);
 }
@@ -10267,7 +10272,7 @@ function andPainelHTML(itens){
   }).join('') || '<div style="font-size:12.5px; color:var(--ink-dim);">As próximas mudanças de etapa aparecem aqui.</div>';
   const bloco = (t, c) => `<div class="panel" style="margin-bottom:10px;"><div style="font-size:12.5px; font-weight:700; color:var(--gold,#c9a64a); margin-bottom:4px;">${t}</div>${c}</div>`;
   return `<div style="margin-bottom:6px;">
-    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">${(()=>{ let nn = 0; try{ nn = opFeedItens().filter(x=>x.tipo !== 'doc').length; }catch(e){} return kpi('Novos', nn, nn ? 'var(--amber)' : '', nn ? "document.getElementById('painel-avisos').scrollIntoView({behavior:'smooth'})" : ''); })()}${kpi('Editais aderentes (70%+)', (()=>{ try{ if(!_contaAd.length) _contaAd = aderentesCalc(); return _contaAd.filter(x=>x.ad.pct >= 70).length; }catch(e){ return '—'; } })(), 'var(--gold,#c9a64a)')}</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px;">${(()=>{ let nn = 0, nl = 0; try{ nl = opFeedItens(true).filter(x=>x.tipo !== 'doc').length; nn = opFeedItens().filter(x=>x.tipo !== 'doc').length; }catch(e){} return kpi('Novos', nn, nl ? 'var(--amber)' : '', nn ? "document.getElementById('painel-avisos').scrollIntoView({behavior:'smooth'})" : ''); })()}${kpi('Editais aderentes (70%+)', (()=>{ try{ if(!_contaAd.length) _contaAd = aderentesCalc(); return _contaAd.filter(x=>x.ad.pct >= 70).length; }catch(e){ return '—'; } })(), 'var(--gold,#c9a64a)')}</div>
     <div id="conta-op-resumo">${(()=>{ try{ return opResumoInner(); }catch(e){ return ''; } })()}</div>
     <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">${kpi('Inscritos', (cont.insc || 0) + (cont.aguarda || 0))}${kpi('Docs prontos (média)', media + '%')}${kpi('Atenção (prazos)', atencao, atencao ? 'var(--amber)' : '')}</div>
     ${bloco('Funil por etapa', '<div style="display:flex; flex-direction:column; gap:6px;">' + funil + '</div>')}
