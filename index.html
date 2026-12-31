@@ -4649,7 +4649,7 @@ function linkCabecalhoEdital(o){
   const generico = u => !u || /gov\.br\/pncp\/pt-br\/?$/i.test(u) || /pncp\.gov\.br\/app\/editais\/?$/i.test(u);
   const ehPncp = u => /pncp\.gov\.br|gov\.br\/pncp/i.test(u || '');
   if(o.origemSupabase || o.ehPregao){ return o.urlOficial ? { url:o.urlOficial, rotulo:'ver no PNCP' } : null; }
-  const url = [o.urlEdital, o.urlOficial].find(u=>u && !generico(u)) || '';
+  const url = [o.urlEdital, o.urlPncp, o.urlOficial].find(u=>u && !generico(u)) || '';   // o campo "URL no PNCP" do formulário também aceita o link do edital no site do órgão
   if(!url) return null;
   return { url, rotulo: ehPncp(url) ? 'ver no PNCP' : 'site do órgão' };
 }
