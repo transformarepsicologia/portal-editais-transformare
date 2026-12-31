@@ -10388,7 +10388,7 @@ async function planoAtualizar(){
 }
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') planoAtualizar(); });
 window.addEventListener('focus', () => planoAtualizar());
-let _sincTudoEm = 0;
+let _sincTudoEm = 0, _catSincEm = Date.now();
 async function atualizarEntreAparelhos(){
   try{
     if(!layoutOp() || !_sb || !userProfile || Date.now() - _sincTudoEm < 20000) return;
@@ -10398,6 +10398,10 @@ async function atualizarEntreAparelhos(){
     await carregarSinoVistos();
     try{ await sincronizarChecklist(); }catch(e){}
     await opNovCarregar();
+    // Catálogo guardado há muito tempo neste aparelho dá lista de aderentes diferente da do outro: relê a cada 15 min
+    if(Date.now() - _catSincEm > 900000){ _catSincEm = Date.now(); try{ await carregarEditaisSupabase(); }catch(e){} }
+    try{ _contaAd = aderentesCalc(); }catch(e){}   // refaz a lista de aderentes com o que veio dos outros aparelhos
+    try{ contaAderentesRender(); }catch(e){}
     const ativa = id => { const el = document.getElementById(id); return el && el.classList.contains('active'); };
     try{ opTabsRender(); }catch(e){}
     try{ if(ativa('view-aderentes')) aderentesViewRender(); }catch(e){}
@@ -10409,6 +10413,10 @@ async function atualizarEntreAparelhos(){
 }
 document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible') atualizarEntreAparelhos(); });
 window.addEventListener('focus', () => atualizarEntreAparelhos());
+window.addEventListener('online', () => { _sincTudoEm = 0; atualizarEntreAparelhos(); });
+window.addEventListener('pageshow', () => { _sincTudoEm = 0; atualizarEntreAparelhos(); });
+// Com o Radar aberto e à vista, confere a cada minuto se o outro aparelho mudou alguma marcação
+setInterval(() => { if(document.visibilityState === 'visible') atualizarEntreAparelhos(); }, 60000);
 function marcarVistoSino(id){
   if(sinoVistos.has(id)) return;
   sinoVistos.add(id);
