@@ -12013,10 +12013,10 @@ async function afProfNova(){
 // cima da própria página, não leva pro Painel administrativo.
 // Edital criado à mão no ADM fica só neste aparelho (id grande). Publicar grava no banco para todos verem.
 function ehEditalSoNesteAparelho(o){ return !!(o && !o.ehPregao && !o.ehConvenio && !o.origemSupabase && o.id >= 5000000); }
-async function publicarEditalManual(id){
+async function publicarEditalManual(id, auto){
   const o = oportunidades.find(x=>x.id===id);
   if(!ehEditalSoNesteAparelho(o) || !_sb) return;
-  if(!confirm('Publicar "' + (o.edital || 'este edital') + '" no catálogo? Depois disso todas as clientes passam a ver este edital.')) return;
+  if(!auto && !confirm('Publicar "' + (o.edital || 'este edital') + '" no catálogo? Depois disso todas as clientes passam a ver este edital.')) return;
   const iso = v => { const r = _dataBRParaISO(v); return r === undefined ? null : r; };
   const generico = u => !u || /gov\.br\/pncp\/pt-br\/?$/i.test(u);
   const payload = {
@@ -12032,12 +12032,12 @@ async function publicarEditalManual(id){
     email_inscricao:o.emailInscricao || null, prazo_confirmado:!!o.prazoConfirmado, prazo_indeterminado:!!o.prazoIndeterminado
   };
   const { data, error } = await _sb.rpc('publicar_edital_manual', { p: payload });
-  if(error || !data){ toast('Não foi possível publicar: ' + ((error && error.message) || 'sem resposta')); return; }
+  if(error || !data){ toast('Não foi possível publicar no catálogo: ' + ((error && error.message) || 'sem resposta') + (auto ? '. O edital ficou salvo só neste navegador; use "☁ Publicar no catálogo" no detalhe.' : '')); return; }
   oportunidades = oportunidades.filter(x=>x.id !== id);
   try{ await storeSet('oportunidades', oportunidades.filter(x=>!x.ehPregao && !x.ehConvenio)); }catch(e){}
-  toast('Edital publicado no catálogo.');
+  toast(auto ? 'Oportunidade criada e publicada no catálogo (aparece como nova por 7 dias).' : 'Edital publicado no catálogo.');
   try{ await carregarEditaisSupabase(); }catch(e){}
-  openDetalhe(900000 + Number(data));
+  if(!auto) openDetalhe(900000 + Number(data));
 }
 function editarDoDetalhe(id){
   openAdminForm(id);
@@ -12975,7 +12975,9 @@ async function saveAdminForm(){
       perguntarAvisoChecklist(900000 + Number(idReal));
     }
   } else {
-    toast(editingId ? 'Oportunidade atualizada e salva neste navegador' : 'Oportunidade criada e salva neste navegador');
+    const soAqui = _sb && adminAuthed && ehEditalSoNesteAparelho(oportunidades.find(o=>o.id===idSalvo));
+    if(soAqui) await publicarEditalManual(idSalvo, true);   // criado pelo ADM: já vai para o catálogo, para todos os aparelhos verem
+    else toast(editingId ? 'Oportunidade atualizada e salva neste navegador' : 'Oportunidade criada e salva neste navegador');
   }
 
   closeAdminForm();
