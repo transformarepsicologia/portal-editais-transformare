@@ -2734,8 +2734,11 @@ body:has(#view-admin.active) .wa-flutuante, body:has(#view-admin-login.active) .
   </div>
   <p class="section-sub">Prefeituras em que a busca do Claude encontrou API de licitações. Mostra se cada uma está respondendo. A conferência roda todo dia de manhã; você também pode conferir agora.</p>
   <div class="panel" id="pref-api-box" style="margin-bottom:18px;"><span style="font-size:13px; color:var(--ink-dim);">Carregando…</span></div>
-  <div class="section-title" style="font-size:17px; margin-top:8px;">Outros órgãos</div>
-  <p class="section-sub">Órgãos que não são prefeituras. A rotina diária de editais só lê os que têm API.</p>
+  <div class="section-title" style="font-size:17px; margin-top:8px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; user-select:none;" onclick="outrosOrgaosToggle()">
+    <span>Outros órgãos</span>
+    <span id="outros-orgaos-arrow" style="transition:transform .2s; display:inline-block;">▾</span>
+  </div>
+  <p class="section-sub">Órgãos que não são prefeituras. A rotina diária de editais só lê os que têm API. Mostra se cada API está respondendo. A conferência roda todo dia de manhã; você também pode conferir agora.</p>
   <div class="panel" id="outros-orgaos-box" style="margin-bottom:18px;"><span style="font-size:13px; color:var(--ink-dim);">Carregando…</span></div>
   <div class="section-title" style="font-size:17px; margin-top:8px; cursor:pointer; display:flex; align-items:center; justify-content:space-between; user-select:none;" onclick="toggleCadastrosAuxiliares()">
     <span>Cadastros auxiliares</span>
@@ -16282,13 +16285,48 @@ async function l2Desfazer(pid){
   Object.assign(p, campos); l2Render();
 }
 
-/* ===== Outros órgãos acompanhados (ADM) ===== */
+/* ===== Outros órgãos acompanhados (ADM): mesma estrutura das prefeituras com API ===== */
+let _outrosOrgaos = [], _outrosOrgaosAberto = false;
+function outrosOrgaosToggle(){
+  _outrosOrgaosAberto = !_outrosOrgaosAberto;
+  const l = document.getElementById('outros-orgaos-lista'), a = document.getElementById('outros-orgaos-arrow');
+  if(l) l.style.display = _outrosOrgaosAberto ? '' : 'none';
+  if(a) a.style.transform = _outrosOrgaosAberto ? 'rotate(180deg)' : '';
+}
 async function outrosOrgaosCarregar(){
   const box = document.getElementById('outros-orgaos-box'); if(!box || !_sb) return;
   const { data, error } = await _sb.from('outros_orgaos').select('*').eq('ativo', true).order('uf').order('nome');
   if(error){ box.innerHTML = '<span style="font-size:13px; color:var(--coral);">Não consegui carregar: ' + esc(error.message) + '</span>'; return; }
-  const linhas = (data || []).map(o=>`<div class="linha" style="align-items:flex-start;"><span><strong>${esc(o.nome)}</strong> (${esc(o.uf)})${o.observacao ? '<br><span style="font-size:12px; color:var(--ink-dim);">' + esc(o.observacao) + '</span>' : ''}</span><a href="${esc(o.url_editais)}" target="_blank" rel="noopener" style="white-space:nowrap; font-size:12.5px; font-weight:700; color:var(--teal);">Ver editais ↗</a></div>`).join('');
-  box.innerHTML = `<div class="hoje-lista">${linhas || '<span style="font-size:13px; color:var(--ink-dim);">Nenhum órgão cadastrado.</span>'}</div>`;
+  _outrosOrgaos = data || []; outrosOrgaosRender();
+}
+function outrosOrgaosRender(){
+  const box = document.getElementById('outros-orgaos-box'); if(!box) return;
+  const L = _outrosOrgaos, q = st => L.filter(x=>x.status === st).length;
+  const ok = q('ok'), inst = q('instavel'), fora = q('fora'), nv = q('nao_verificada'), sem = q('sem_api');
+  const info = { ok:['🟢','Funcionando','var(--teal)'], instavel:['🟡','Falhou 1 vez','var(--amber)'], fora:['🔴','Fora do ar','var(--coral)'], nao_verificada:['⚪','Ainda não conferida','var(--ink-dim)'], sem_api:['⚫','Sem API','var(--ink-dim)'] };
+  const linhas = L.map(o=>{
+    const i = info[o.status] || info.nao_verificada;
+    const conf = o.status === 'sem_api' ? '' : ` · conferida em ${_prefApiQuando(o.verificado_em)}${o.detalhe ? ' · ' + esc(o.detalhe) : ''}`;
+    return `<div class="linha" style="align-items:flex-start;"><span><strong>${esc(o.nome)}</strong> (${esc(o.uf)})<br><span style="font-size:12px; color:var(--ink-dim);">${o.observacao ? esc(o.observacao) : (o.status === 'sem_api' ? 'Sem API confirmada. A rotina diária não lê este órgão.' : 'API de licitações')}${conf}</span></span><span style="display:flex; flex-direction:column; align-items:flex-end; gap:4px;"><span style="white-space:nowrap; color:${i[2]}; font-weight:700; font-size:12.5px;">${i[0]} ${i[1]}</span>${o.url_editais ? `<a href="${esc(o.url_editais)}" target="_blank" rel="noopener" style="white-space:nowrap; font-size:12.5px; font-weight:700; color:var(--teal);">Ver editais ↗</a>` : ''}</span></div>`;
+  }).join('');
+  box.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
+      <div style="font-size:13px;"><strong>${L.length}</strong> órgãos · <span style="color:var(--teal);">${ok} funcionando</span>${inst ? ' · <span style="color:var(--amber);">' + inst + ' com 1 falha</span>' : ''}${fora ? ' · <span style="color:var(--coral);">' + fora + ' fora do ar</span>' : ''}${sem ? ' · ' + sem + ' sem API' : ''}${nv ? ' · ' + nv + ' sem conferir' : ''}</div>
+      <button type="button" class="btn-ghost" id="outros-orgaos-btn" style="font-size:12.5px; padding:5px 12px;" onclick="outrosOrgaosConferirAgora()">↻ Conferir agora</button></div>
+    <div class="hoje-lista" id="outros-orgaos-lista" style="${_outrosOrgaosAberto ? '' : 'display:none;'}">${linhas || '<span style="font-size:13px; color:var(--ink-dim);">Nenhum órgão cadastrado.</span>'}</div>`;
+}
+async function outrosOrgaosConferirAgora(){
+  const btn = document.getElementById('outros-orgaos-btn'); if(btn){ btn.disabled = true; btn.textContent = 'Conferindo… pode levar alguns minutos'; }
+  try{
+    const a = await _sb.rpc('outros_orgaos_disparar'); if(a.error) throw a.error;
+    for(let i = 0; i < 6; i++){
+      await new Promise(r=>setTimeout(r, 15000));
+      const b = await _sb.rpc('outros_orgaos_coletar'); if(b.error) throw b.error;
+      const { data } = await _sb.from('outros_orgaos').select('req_id').not('req_id', 'is', null).limit(1);
+      if(!data || !data.length) break;
+    }
+    toast('Conferência feita');
+  }catch(e){ toast('Não consegui conferir: ' + (e.message || e)); }
+  await outrosOrgaosCarregar();
 }
 
 /* ===== Prefeituras com API (ADM): lista e saúde de cada uma ===== */
